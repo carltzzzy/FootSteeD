@@ -52,7 +52,7 @@ class FootstepApp:
             self.handle_start_clicked()
         elif button_name == "OPTIONS":
             self.change_scene("options")
-        elif button_name == "BACK" or key == "m":
+        elif button_name in ("BACK", "MENU"):
             self.change_scene("title")
         elif button_name == "MORE":
             self.trigger_percent = max(5, self.trigger_percent - 5)
@@ -100,5 +100,6 @@ class FootstepApp:
         cards = [("PEOPLE / PETS", str(len(people)), False),
                  ("MOVEMENT", movement.title(), is_moving),
                  (f"SOUND {self.sound_score:.0%}", "Footsteps" if heard_footsteps else "Quiet", heard_footsteps)]
-        self.window.draw_camera_screen(frame, people, cards, movement)
-        self.window.draw_profiles(self.person_detector.profiles, self.person_detector.total_count)
+        self.window.draw_camera_screen(frame, people, cards, movement,
+                                       self.person_detector.profiles,
+                                       self.person_detector.total_count)

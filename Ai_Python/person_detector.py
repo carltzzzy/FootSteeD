@@ -1,16 +1,19 @@
 import time
 import cv2
 import mediapipe as mp
+import numpy as np
 from mediapipe.tasks.python import BaseOptions, vision
 
 class Person:
     """One person or pet, and the information shown in its profile."""
 
+    PICTURE_WIDTH, PICTURE_HEIGHT = 60, 70
+
     def __init__(self, kind, box):
         self.kind = kind
         self.box = box
         self.number = None  # given after half a second in view
-        self.picture = None
+        self.picture = np.zeros((self.PICTURE_HEIGHT, self.PICTURE_WIDTH, 3), np.uint8)
         self.first_seen = time.time()
         self.last_seen = self.first_seen
         self.arrival_time = time.strftime("%I:%M:%S %p")
@@ -35,6 +38,16 @@ class Person:
             self.movement = "STILL"
         else:
             self.movement = self.measure_movement()
+
+    def take_picture(self, frame):
+        """Save the newest view. The last one stays when the person leaves."""
+        left = max(self.box.origin_x, 0)
+        top = max(self.box.origin_y, 0)
+        bottom = top + max(self.box.height, 1)
+        right = left + max(self.box.width, 1)
+        cropped = frame[top:bottom, left:right]
+        if cropped.size > 0:
+            self.picture = cv2.resize(cropped, (self.PICTURE_WIDTH, self.PICTURE_HEIGHT))
 
     def measure_movement(self):
         now = self.last_seen
@@ -92,7 +105,8 @@ class PersonDetector:
                 person.update(box, frame.shape[1])
             visible_people.append(person)
             if person.number is None and time.time() - person.first_seen >= 0.5:
-                self.add_profile(person, frame)
+                self.add_profile(person)
+            person.take_picture(frame)  # this makes the profile a live video
         return visible_people
 
     def find_same_person(self, kind, box, already_matched):
@@ -113,13 +127,7 @@ class PersonDetector:
                 still_here.append(person)
         self.people_in_view = still_here
 
-    def add_profile(self, person, frame):
+    def add_profile(self, person):
         self.total_count += 1
         person.number = self.total_count
-        left = max(person.box.origin_x, 0)
-        top = max(person.box.origin_y, 0)
-        right = left + max(person.box.width, 1)
-        bottom = top + max(person.box.height, 1)
-        person.picture = cv2.resize(frame[top:bottom, left:right], (60, 70))
         self.profiles.insert(0, person)
-        self.profiles = self.profiles[:4]  # the column has room for four
