@@ -1,7 +1,7 @@
 import time
 from camera import Camera
 from detector import FootstepDetector
-from microphone import Microphone
+from microphone import Microphone, Speaker
 from person_detector import PersonDetector
 from window import Window
 
@@ -9,9 +9,10 @@ class FootstepApp:
     """Switches between the menu screens and the camera screen."""
 
     def __init__(self):
-        self.window = Window()
-        self.person_detector = PersonDetector()
-        self.footstep_detector = FootstepDetector()
+        self.speaker = Speaker()
+        self.window = Window(self.speaker)
+        self.person_detector = None  # made on the loading screen
+        self.footstep_detector = None
         self.camera = None
         self.microphone = None
         self.scene = "title"
@@ -20,7 +21,24 @@ class FootstepApp:
         self.last_sound_check = 0.0
         self.is_running = True
 
+    def load_files(self):
+        """Show the loading screen while the AI files are loaded."""
+        self.speaker.play_whoosh()
+        if not self.window.animate_loading("Starting...", 0, 15):
+            return False
+        self.speaker.play_beeps()
+        if not self.window.animate_loading("Loading efficientdet_lite0.tflite", 15, 55):
+            return False
+        self.person_detector = PersonDetector()
+        self.speaker.play_beeps()
+        if not self.window.animate_loading("Loading yamnet.tflite", 55, 90):
+            return False
+        self.footstep_detector = FootstepDetector()
+        self.speaker.play_whoosh()
+        return self.window.animate_loading("Ready!", 90, 100)
+
     def run(self):
+        self.is_running = self.load_files()  # False if you closed the window
         while self.is_running:
             self.draw()
             self.update()
@@ -30,7 +48,7 @@ class FootstepApp:
     def update(self):  # reacts to buttons and keys
         button_name = self.window.take_clicked_button()
         key = self.window.read_key()
-        if button_name == "START" or (key == "enter" and self.scene == "title"):
+        if button_name == "START":
             self.handle_start_clicked()
         elif button_name == "OPTIONS":
             self.change_scene("options")
