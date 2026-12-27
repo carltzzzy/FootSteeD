@@ -8,7 +8,7 @@ class FootstepDetector:
 
     def __init__(self):
         options = AudioClassifierOptions(
-            base_options=BaseOptions(model_asset_path="yamnet.tflite"),
+            base_options=BaseOptions(model_asset_path="tflite/yamnet.tflite"),
             category_allowlist=["Walk, footsteps", "Run", "Shuffle"])
         self.sound_model = AudioClassifier.create_from_options(options)
 
