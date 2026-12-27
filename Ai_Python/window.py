@@ -6,6 +6,7 @@ import numpy as np
 
 WHITE, ORANGE, GREEN = (235, 235, 235), (60, 160, 255), (140, 220, 60)
 DARK, CARD = (32, 24, 20), (55, 43, 37)
+SCREEN_WIDTH, SCREEN_HEIGHT = 1180, 620
 # movement: (steps per second, leg swing, body lean, crouch)
 MOVEMENTS = {
     "STILL": (0, 0, 0, 0),
@@ -36,8 +37,10 @@ class Window:
     def __init__(self):
         screen_width = ctypes.windll.user32.GetSystemMetrics(0)
         screen_height = ctypes.windll.user32.GetSystemMetrics(1)
-        height = int(screen_height * 0.75)
-        width = height * 90 // 62
+        # the biggest size that still fits on your screen
+        scale = min(screen_width * 0.9 / SCREEN_WIDTH, screen_height * 0.8 / SCREEN_HEIGHT)
+        width = int(SCREEN_WIDTH * scale)
+        height = int(SCREEN_HEIGHT * scale)
         cv2.namedWindow(self.TITLE, cv2.WINDOW_NORMAL | cv2.WINDOW_GUI_NORMAL)
         cv2.resizeWindow(self.TITLE, width, height)
         cv2.moveWindow(self.TITLE, (screen_width - width) // 2, (screen_height - height) // 2)
@@ -51,10 +54,10 @@ class Window:
         self.show_buttons("title")
 
     def create_title_panel(self):
-        self.title_panel = [Button("START", 350, 250), Button("OPTIONS", 350, 325), Button("QUIT", 350, 400)]
+        self.title_panel = [Button("START", 490, 250), Button("OPTIONS", 490, 325), Button("QUIT", 490, 400)]
 
     def create_options_panel(self):
-        self.options_panel = [Button("LESS", 240, 300), Button("MORE", 460, 300), Button("BACK", 350, 400)]
+        self.options_panel = [Button("LESS", 380, 300), Button("MORE", 600, 300), Button("BACK", 490, 400)]
 
     def show_buttons(self, scene):
         if scene == "title":
@@ -88,37 +91,59 @@ class Window:
             return False
 
     def draw_title_screen(self):
-        screen = self.new_screen(620)
-        self.draw_text(screen, "AI Footstep Detector", 240, 170, 1.3)
-        self.draw_text(screen, "Enter = start    M = menu    Q = quit", 275, 540, 0.55)
+        screen = self.new_screen()
+        self.draw_text(screen, "AI Footstep Detector", 380, 170, 1.3)
+        self.draw_text(screen, "Enter = start    M = menu    Q = quit", 415, 540, 0.55)
         self.draw_buttons(screen)
 
     def draw_options_screen(self, trigger_percent):
-        screen = self.new_screen(620)
-        self.draw_text(screen, "OPTIONS", 375, 150, 1.2)
-        self.draw_text(screen, f"Sound trigger: {trigger_percent}%", 320, 240, 0.8)
-        self.draw_text(screen, "MORE = hears softer steps", 320, 275, 0.55)
+        screen = self.new_screen()
+        self.draw_text(screen, "OPTIONS", 515, 150, 1.2)
+        self.draw_text(screen, f"Sound trigger: {trigger_percent}%", 460, 240, 0.8)
+        self.draw_text(screen, "MORE = hears softer steps", 460, 275, 0.55)
         self.draw_buttons(screen)
 
-    def draw_camera_screen(self, frame, boxes, cards, movement):
-        for box in boxes:
+    def draw_camera_screen(self, frame, people, cards, movement):
+        for person in people:
+            box = person.box
             cv2.rectangle(frame, (box.origin_x, box.origin_y, box.width, box.height), GREEN, 2)
-        video = cv2.resize(frame, (640, frame.shape[0] * 640 // frame.shape[1]))
-        screen = self.new_screen(len(video) + 140)
-        screen[60:60 + len(video), 20:660] = video
+            if person.number is not None:
+                self.draw_text(frame, f"#{person.number}", box.origin_x + 5, box.origin_y + 25, 0.8, GREEN)
+        # shrink the camera picture without stretching it
+        shrink = min(640 / frame.shape[1], 480 / frame.shape[0])
+        video = cv2.resize(frame, None, fx=shrink, fy=shrink)
+        video_height, video_width = video.shape[:2]
+        left = 20 + (640 - video_width) // 2
+        top = 60 + (480 - video_height) // 2
+        screen = self.new_screen()
+        screen[top:top + video_height, left:left + video_width] = video
         self.draw_text(screen, "AI Footstep Detector   (M = menu)", 20, 40, 0.8)
         for index, (title, value, is_active) in enumerate(cards):
-            left, top = 20 + index * 292, len(screen) - 70
+            left, top = 20 + index * 385, SCREEN_HEIGHT - 70
             color = ORANGE if is_active else WHITE
-            cv2.rectangle(screen, (left, top, 280, 62), CARD, -1)
+            cv2.rectangle(screen, (left, top, 370, 62), CARD, -1)
             cv2.rectangle(screen, (left, top, 5, 62), color, -1)
             self.draw_text(screen, title, left + 15, top + 22, 0.45)
             self.draw_text(screen, value, left + 15, top + 50, 0.65, color)
-        self.draw_movement_sign(screen, movement, len(video))
+        self.draw_movement_sign(screen, movement)
+        self.camera_screen = screen  # shown after the profiles are added
+
+    def draw_profiles(self, profiles, total_count):
+        screen = self.camera_screen
+        self.draw_text(screen, f"PROFILES  (total: {total_count})", 900, 40, 0.6)
+        for index, person in enumerate(profiles):
+            top = 60 + index * 121
+            cv2.rectangle(screen, (900, top, 260, 115), CARD, -1)
+            screen[top + 10:top + 80, 910:970] = person.picture
+            seconds = int(person.last_seen - person.first_seen)
+            self.draw_text(screen, f"{person.kind} #{person.number}", 980, top + 25, 0.6, ORANGE)
+            self.draw_text(screen, person.movement.title(), 980, top + 50, 0.5)
+            self.draw_text(screen, person.direction, 980, top + 72, 0.5)
+            self.draw_text(screen, f"{person.arrival_time}  ({seconds}s)", 910, top + 103, 0.45)
         cv2.imshow(self.TITLE, screen)
 
-    def draw_movement_sign(self, screen, movement, panel_height):
-        cv2.rectangle(screen, (680, 60, 200, panel_height), CARD, -1)
+    def draw_movement_sign(self, screen, movement):
+        cv2.rectangle(screen, (680, 60, 200, 480), CARD, -1)
         self.draw_figure(screen, movement)
         self.draw_text(screen, movement, 700, 270, 0.75, ORANGE)
         for index, name in enumerate(MOVEMENTS):  # list of all types
@@ -148,8 +173,8 @@ class Window:
         angle = math.radians(degrees)
         return (int(start[0] + length * math.sin(angle)), int(start[1] + length * math.cos(angle)))
 
-    def new_screen(self, height):
-        return np.full((height, 900, 3), DARK, np.uint8)
+    def new_screen(self):
+        return np.full((SCREEN_HEIGHT, SCREEN_WIDTH, 3), DARK, np.uint8)
 
     def draw_buttons(self, screen):
         for button in self.visible_buttons:

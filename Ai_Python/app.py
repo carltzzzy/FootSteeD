@@ -69,11 +69,18 @@ class FootstepApp:
         if time.time() - self.last_sound_check > 0.5:
             self.sound_score = self.footstep_detector.get_score(self.microphone.audio, self.microphone.SAMPLE_RATE)
             self.last_sound_check = time.time()
-        boxes = self.person_detector.find_boxes(frame)
-        movement = self.person_detector.get_movement(boxes)
+        people = self.person_detector.find_people(frame)
+        movement = "STILL"
+        biggest_area = 0
+        for person in people:  # the sign follows the biggest one
+            area = person.box.width * person.box.height
+            if area > biggest_area:
+                biggest_area = area
+                movement = person.movement
         is_moving = movement != "STILL"
         heard_footsteps = self.sound_score * 100 >= self.trigger_percent
-        cards = [("PEOPLE / PETS", str(len(boxes)), False),
+        cards = [("PEOPLE / PETS", str(len(people)), False),
                  ("MOVEMENT", movement.title(), is_moving),
                  (f"SOUND {self.sound_score:.0%}", "Footsteps" if heard_footsteps else "Quiet", heard_footsteps)]
-        self.window.draw_camera_screen(frame, boxes, cards, movement)
+        self.window.draw_camera_screen(frame, people, cards, movement)
+        self.window.draw_profiles(self.person_detector.profiles, self.person_detector.total_count)
