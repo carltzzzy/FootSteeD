@@ -5,6 +5,13 @@ from microphone import Microphone, Speaker
 from person_detector import PersonDetector
 from window import Window
 
+# sound score (in percent) needed to say "Footsteps"; lower = more sensitive
+STARTING_TRIGGER = 10
+LOWEST_TRIGGER, HIGHEST_TRIGGER = 5, 50
+TRIGGER_STEP = 5
+HIGHEST_LEVEL = (HIGHEST_TRIGGER - LOWEST_TRIGGER) // TRIGGER_STEP + 1
+SECONDS_BETWEEN_SOUND_CHECKS = 0.5
+
 class FootstepApp:
     """Switches between the menu screens and the camera screen."""
 
@@ -16,7 +23,7 @@ class FootstepApp:
         self.camera = None
         self.microphone = None
         self.scene = "title"
-        self.trigger_percent = 10  # sound score needed to say "Footsteps"
+        self.trigger_percent = STARTING_TRIGGER
         self.sound_score = 0.0
         self.last_sound_check = 0.0
         self.is_running = True
@@ -47,7 +54,7 @@ class FootstepApp:
 
     def update(self):  # reacts to buttons and keys
         button_name = self.window.take_clicked_button()
-        key = self.window.read_key()
+        typed_letter = self.window.read_key()
         if button_name == "START":
             self.handle_start_clicked()
         elif button_name == "OPTIONS":
@@ -55,10 +62,10 @@ class FootstepApp:
         elif button_name in ("BACK", "MENU"):
             self.change_scene("title")
         elif button_name == "MORE":
-            self.trigger_percent = max(5, self.trigger_percent - 5)
+            self.trigger_percent = max(LOWEST_TRIGGER, self.trigger_percent - TRIGGER_STEP)
         elif button_name == "LESS":
-            self.trigger_percent = min(50, self.trigger_percent + 5)
-        elif button_name == "QUIT" or key == "q":
+            self.trigger_percent = min(HIGHEST_TRIGGER, self.trigger_percent + TRIGGER_STEP)
+        elif button_name == "QUIT" or typed_letter == "q":
             self.is_running = False
 
     def handle_start_clicked(self):
@@ -75,16 +82,20 @@ class FootstepApp:
         if self.scene == "title":
             self.window.draw_title_screen()
         elif self.scene == "options":
-            self.window.draw_options_screen(self.trigger_percent)
+            self.draw_options_screen()
         else:
             self.draw_game_screen()
+
+    def draw_options_screen(self):
+        sensitivity_level = (HIGHEST_TRIGGER - self.trigger_percent) // TRIGGER_STEP + 1
+        self.window.draw_options_screen(sensitivity_level, HIGHEST_LEVEL)
 
     def draw_game_screen(self):
         frame = self.camera.read_frame()
         if frame is None:  # no camera picture: go back to the menu
             self.change_scene("title")
             return
-        if time.time() - self.last_sound_check > 0.5:
+        if time.time() - self.last_sound_check > SECONDS_BETWEEN_SOUND_CHECKS:
             self.sound_score = self.footstep_detector.get_score(self.microphone.audio, self.microphone.SAMPLE_RATE)
             self.last_sound_check = time.time()
         people = self.person_detector.find_people(frame)
