@@ -1,3 +1,5 @@
 from app import FootstepApp
 
-FootstepApp().run()
+if __name__ == "__main__":
+    footstep_app = FootstepApp()
+    footstep_app.run()

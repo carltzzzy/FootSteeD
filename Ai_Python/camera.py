@@ -1,7 +1,13 @@
 import cv2
 
-class Camera:  # the eyes: webcam
-    def __init__(self, source=0):
-        self.video = cv2.VideoCapture(source)
-    def read(self):
-        return self.video.read()[1]  # None if no picture
+class Camera:
+    """The eyes: your webcam."""
+
+    def __init__(self):
+        self.webcam = cv2.VideoCapture(0)
+
+    def read_frame(self):
+        was_read, frame = self.webcam.read()
+        if was_read:
+            return frame
+        return None
