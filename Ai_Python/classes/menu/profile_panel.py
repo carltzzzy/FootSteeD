@@ -18,11 +18,6 @@ class ProfilePanel:
         last_first_row = max(0, self.row_count - self.VISIBLE_ROWS)
         self.first_row = min(max(self.first_row + rows, 0), last_first_row)
 
-    def drag(self, mouse_x, mouse_y):
-        if mouse_x >= self.BAR_LEFT - 8 and mouse_y >= self.TOP:
-            row = (mouse_y - self.TOP) * self.row_count // self.BAR_HEIGHT
-            self.scroll(row - self.VISIBLE_ROWS // 2 - self.first_row)
-
     def draw(self, screen, profiles, total_count):
         self.row_count = len(profiles)
         self.painter.draw_text("Profiles", self.LEFT, 40, 22, font=BOLD_FONT)

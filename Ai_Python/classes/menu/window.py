@@ -12,9 +12,53 @@ from classes.settings import (WHITE, GRAY, DARK, ACCENT, GREEN, CARD, CARD_LIGHT
     ARROW_CURSOR, CURSOR_SETTING, BIGGEST_SCALE, HINT_EVERY_SECONDS, HINT_STAYS_SECONDS)
 from classes.menu.stick_figure import MOVEMENTS, StickFigure
 
-UP_KEYS = [2490368, 65362, ord("w")]  # up arrow (Windows, Linux) or W
-DOWN_KEYS = [2621440, 65364, ord("s")]  # down arrow or S
+# arrow key numbers: (Windows, Linux)
+LEFT_KEYS, UP_KEYS = [2424832, 65361], [2490368, 65362]
+RIGHT_KEYS, DOWN_KEYS = [2555904, 65363], [2621440, 65364]
 ENTER_KEY = 13
+
+class Scanner:
+    """A cursor you move over the camera picture to check who is there."""
+
+    STEP = 0.04  # how far one arrow press moves (1 = the whole picture)
+
+    def __init__(self):
+        self.is_on = False
+        self.across, self.down = 0.5, 0.5  # start in the middle
+
+    def move(self, steps_across, steps_down):
+        self.across = min(max(self.across + steps_across * self.STEP, 0), 1)
+        self.down = min(max(self.down + steps_down * self.STEP, 0), 1)
+
+    def find_person(self, x, y, people):
+        for person in people:
+            box = person.box
+            if box.origin_x <= x <= box.origin_x + box.width and box.origin_y <= y <= box.origin_y + box.height:
+                return person
+        return None
+
+    def draw(self, video, people):
+        x = int(self.across * (video.shape[1] - 1))
+        y = int(self.down * (video.shape[0] - 1))
+        person = self.find_person(x, y, people)
+        color, message = ACCENT, "Scanning..."
+        if person is not None:  # the cursor is on somebody
+            color = GREEN
+            number = f" #{person.number}" if person.number is not None else ""
+            seconds_seen = int(person.last_seen - person.first_seen)
+            message = f"{person.kind}{number}: {person.movement.title()}, {seconds_seen}s"
+        radius = int(34 + 5 * math.sin(time.time() * 6))  # the ring pulses
+        spin_angle = int(time.time() * 180) % 360
+        cv2.circle(video, (x, y), radius, color, 2, cv2.LINE_AA)
+        cv2.ellipse(video, (x, y), (radius + 9, radius + 9), spin_angle, 0, 100, color, 4, cv2.LINE_AA)
+        cv2.line(video, (x - 18, y), (x + 18, y), color, 2, cv2.LINE_AA)
+        cv2.line(video, (x, y - 18), (x, y + 18), color, 2, cv2.LINE_AA)
+        self.write(video, message, 20, 40, color)
+        self.write(video, "Arrows = move   Enter = stop", 20, video.shape[0] - 20, WHITE)
+
+    def write(self, video, words, x, y, color):
+        for text_color, thickness in ((DARK, 6), (color, 2)):  # dark edge, then color
+            cv2.putText(video, words, (x, y), cv2.FONT_HERSHEY_SIMPLEX, 0.8, text_color, thickness, cv2.LINE_AA)
 
 class Window:
     """Everything you see: the menu, the camera and the animated sign."""
@@ -41,7 +85,7 @@ class Window:
         self.logo.use_as_icon(self.TITLE)
         self.painter = Painter(self.TITLE, scale)
         self.figure = StickFigure()
-        cv2.setMouseCallback(self.TITLE, self.handle_mouse)  # OpenCV runs this for the mouse
+        self.scanner = Scanner()
         self.clicked_button = None
         self.frames_per_second = 0.0
         self.last_frame_time = time.time()
@@ -65,32 +109,32 @@ class Window:
 
     def initialize_ui(self):
         self.profile_panel = ProfilePanel(self.painter)
-        self.mouse_position = (0, 0)
         self.create_title_panel()
         self.create_options_panel()
         self.create_game_panel()
         self.show_buttons("title")
-        self.is_loading = True  # the mouse does nothing until loading ends
 
     def create_title_panel(self):
         left = SCREEN_MIDDLE - 130
-        self.title_panel = [Button("START", left, 252, "g"),
-                            Button("OPTIONS", left, 320, "o"),
-                            Button("QUIT", left, 388, "q")]
+        self.title_panel = [Button("START", left, 252),
+                            Button("OPTIONS", left, 320),
+                            Button("QUIT", left, 388)]
 
     def create_options_panel(self):
         left = SCREEN_MIDDLE - 130
-        self.options_panel = [Button("LESS", left, 330, "l"),
-                              Button("MORE", left, 398, "h"),
-                              Button("BACK", left, 466, "m")]
+        self.options_panel = [Button("LESS", left, 330),
+                              Button("MORE", left, 398),
+                              Button("MUSIC", left, 466),
+                              Button("BACK", left, 534)]
 
     def create_game_panel(self):
-        right_edge = VIDEO_LEFT + VIDEO_WIDTH
-        self.game_panel = [Button("MENU", right_edge - 110, 16, "m", width=110, height=40)]
+        self.game_panel = [Button("SCAN", 435, 16, width=105, height=40),
+                           Button("MENU", 550, 16, width=110, height=40)]
 
     def show_buttons(self, scene):
         self.scene = scene
         self.selected_index = 0
+        self.scanner.is_on = False
         self.last_input_time = time.time()
         if scene == "title":
             self.visible_buttons = self.title_panel
@@ -99,68 +143,65 @@ class Window:
         else:
             self.visible_buttons = self.game_panel
 
-    def finish_loading(self):
-        self.is_loading = False
-        self.last_input_time = time.time()
+    def select_button(self, step):
+        self.selected_index = (self.selected_index + step) % len(self.visible_buttons)
+        self.speaker.play_tick()
 
-    def handle_mouse(self, event, mouse_x, mouse_y, flags, extra):
-        if self.is_loading:  # no hover or click sounds yet
-            return
-        mouse_x, mouse_y = int(mouse_x / self.scale), int(mouse_y / self.scale)
-        if event != cv2.EVENT_MOUSEMOVE or (mouse_x, mouse_y) != self.mouse_position:
-            self.last_input_time = time.time()  # you are not idle
-        self.mouse_position = (mouse_x, mouse_y)
-        if self.scene == "game":
-            if event == cv2.EVENT_MOUSEWHEEL:
-                self.profile_panel.scroll(-1 if flags > 0 else 1)
-                return
-            if flags & cv2.EVENT_FLAG_LBUTTON:
-                self.profile_panel.drag(mouse_x, mouse_y)
-        for index, button in enumerate(self.visible_buttons):
-            if button.contains(mouse_x, mouse_y):
-                if event == cv2.EVENT_MOUSEMOVE:
-                    self.select_button(index)
-                elif event == cv2.EVENT_LBUTTONDOWN:
-                    self.press_button(button)
-
-    def select_button(self, index):
-        if index != self.selected_index:
-            self.selected_index = index
-            self.speaker.play_tick()
-
-    def press_button(self, button):
-        self.clicked_button = button.name
+    def press_button(self):
+        button = self.visible_buttons[self.selected_index]
         self.speaker.play_click()
+        if button.name == "SCAN":
+            self.scanner.is_on = True
+        else:
+            self.clicked_button = button.name
 
     def take_clicked_button(self):
         button_name = self.clicked_button
         self.clicked_button = None
         return button_name
 
-    def read_key(self):
-        """Move through the menu with the keyboard, or return the typed_letter typed."""
+    def read_keys(self):
         wait = 1 if self.scene == "game" else 15  # the camera already sets the pace
         key_code = cv2.waitKeyEx(wait)
         if key_code == -1:  # nothing pressed
-            return ""
+            return
         self.last_input_time = time.time()
-        typed_letter = chr(key_code & 0xFF).lower()
-        if key_code in UP_KEYS:
-            self.move_selection(-1)
-        elif key_code in DOWN_KEYS:
-            self.move_selection(1)
-        elif key_code == ENTER_KEY:
-            self.press_button(self.visible_buttons[self.selected_index])
-        for button in self.visible_buttons:
-            if typed_letter == button.shortcut:
-                self.press_button(button)
-        return typed_letter
-
-    def move_selection(self, step):
-        if self.scene == "game":  # up and down scroll the profiles here
-            self.profile_panel.scroll(step)
+        if self.scanner.is_on:
+            self.control_scanner(key_code)
         else:
-            self.select_button((self.selected_index + step) % len(self.visible_buttons))
+            self.control_menu(key_code)
+
+    def control_scanner(self, key_code):
+        if key_code in LEFT_KEYS:
+            self.scanner.move(-1, 0)
+        elif key_code in RIGHT_KEYS:
+            self.scanner.move(1, 0)
+        elif key_code in UP_KEYS:
+            self.scanner.move(0, -1)
+        elif key_code in DOWN_KEYS:
+            self.scanner.move(0, 1)
+        elif key_code == ENTER_KEY:
+            self.scanner.is_on = False
+            self.speaker.play_click()
+
+    def control_menu(self, key_code):
+        in_game = self.scene == "game"  # there, up and down scroll the profiles
+        if key_code in LEFT_KEYS:
+            self.select_button(-1)
+        elif key_code in RIGHT_KEYS:
+            self.select_button(1)
+        elif key_code in UP_KEYS:
+            if in_game:
+                self.profile_panel.scroll(-1)
+            else:
+                self.select_button(-1)
+        elif key_code in DOWN_KEYS:
+            if in_game:
+                self.profile_panel.scroll(1)
+            else:
+                self.select_button(1)
+        elif key_code == ENTER_KEY:
+            self.press_button()
 
     def is_open(self):
         try:
@@ -194,13 +235,13 @@ class Window:
         self.painter.draw_centered("See who is moving. Hear every step.", 228, 18, GRAY)
         self.figure.draw(screen, "WALKING", 290, 340)
         self.figure.draw(screen, "RUNNING", 890, 340)
-        self.painter.draw_centered("Use your mouse, or the Up, Down and Enter keys", 545, 16, GRAY)
+        self.painter.draw_centered("Use the arrow keys to choose, then press Enter", 545, 16, GRAY)
         self.painter.draw_text(PURPOSE_TEXT, 20, SCREEN_HEIGHT - 20, 16, GRAY)
         self.painter.draw_text(CREDIT_TEXT, SCREEN_WIDTH - 20, SCREEN_HEIGHT - 20, 16, GRAY, anchor="rs")
         self.draw_buttons(screen)
         self.painter.show(screen)
 
-    def draw_options_screen(self, sensitivity_level, highest_level):
+    def draw_options_screen(self, sensitivity_level, highest_level, music_on):
         screen = self.painter.new_screen()
         self.painter.draw_centered("Options", 130, 44)
         self.painter.draw_box(screen, 390, 165, 400, 135, CARD)
@@ -208,7 +249,8 @@ class Window:
         for level in range(highest_level):  # one small bar for each level
             color = ACCENT if level < sensitivity_level else CARD_LIGHT
             self.painter.draw_box(screen, 422 + level * 34, 232, 28, 14, color)
-        self.painter.draw_centered("MORE hears softer steps", 280, 16, GRAY)
+        music_word = "On" if music_on else "Off"
+        self.painter.draw_centered(f"MORE hears softer steps.    Music: {music_word}", 280, 16, GRAY)
         self.draw_buttons(screen)
         self.painter.show(screen)
 
@@ -219,7 +261,7 @@ class Window:
         self.frames_per_second = self.frames_per_second * 0.9 + speed * 0.1  # steady number
         self.last_frame_time = now
         self.painter.draw_box(screen, VIDEO_LEFT - 8, 14, 345, 44, CARD)
-        self.painter.draw_text(f"{self.frames_per_second:.0f} FPS", 430, 44, 16, GRAY)
+        self.painter.draw_text(f"{self.frames_per_second:.0f} FPS", 370, 44, 16, GRAY)
         self.draw_video(screen, frame, people)
         self.painter.draw_text(APP_NAME, VIDEO_LEFT, 44, 26, font=BOLD_FONT)
         for index, (title, value, is_active) in enumerate(cards):
@@ -244,6 +286,8 @@ class Window:
                 label_left = left + int(max(box.origin_x, 0) * shrink) + 8
                 label_bottom = top + int(max(box.origin_y, 0) * shrink) + 24
                 self.painter.draw_text(f"#{person.number}", label_left, label_bottom, 20, GREEN, font=BOLD_FONT)
+        if self.scanner.is_on:
+            self.scanner.draw(video, people)
         self.painter.draw_picture(video, left, top, video_width, video_height)
 
     def draw_card(self, screen, left, title, value, is_active):
@@ -280,16 +324,12 @@ class Window:
         self.draw_cloud_hint()
 
     def draw_cloud_hint(self):
-        """While you are idle, a cloud appears now and then with the shortcut keys."""
+        """While you are idle, a cloud appears now and then to show the controls."""
         idle_seconds = time.time() - self.last_input_time
         if idle_seconds < HINT_EVERY_SECONDS or idle_seconds % HINT_EVERY_SECONDS > HINT_STAYS_SECONDS:
             return
-        shortcuts = []
-        for button in self.visible_buttons:
-            shortcuts.append(f"{button.shortcut.upper()} = {button.name.title()}")
-        if self.scene == "game":
-            shortcuts.append("Q = Quit")
-            self.painter.draw_cloud("    ".join(shortcuts), VIDEO_LEFT + VIDEO_WIDTH // 2, 470)
-        else:
-            shortcuts.append("N = Music")
-            self.painter.draw_cloud("    ".join(shortcuts), 990, 80)
+        if self.scene != "game":
+            self.painter.draw_cloud("Arrows = Choose    Enter = Press", 990, 80)
+        elif not self.scanner.is_on:  # the scanner shows its own help
+            words = "Left/Right = Choose    Up/Down = Profiles    Enter = Press"
+            self.painter.draw_cloud(words, VIDEO_LEFT + VIDEO_WIDTH // 2, 470)

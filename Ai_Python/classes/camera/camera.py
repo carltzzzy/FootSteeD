@@ -15,5 +15,5 @@ class Camera:
     def read_frame(self):
         was_read, frame = self.webcam.read()
         if was_read:
-            return frame
+            return cv2.flip(frame, 1)  # 1 = swap left and right, like a mirror
         return None

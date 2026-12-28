@@ -51,7 +51,6 @@ class FootstepApp:
 
     def run(self):
         self.is_running = self.load_files()  # False if you closed the window
-        self.window.finish_loading()
         ai_thread = threading.Thread(target=self.run_ai)  # the AI works beside the screen
         ai_thread.start()
         try:
@@ -82,9 +81,9 @@ class FootstepApp:
                 self.last_sound_check = time.time()
             time.sleep(max(0, SECONDS_BETWEEN_AI_CHECKS - (time.time() - started)))  # rest
 
-    def update(self):  # reacts to buttons and keys
+    def update(self):  # reacts to the button you pressed
+        self.window.read_keys()
         button_name = self.window.take_clicked_button()
-        typed_letter = self.window.read_key()
         if button_name == "START":
             self.handle_start_clicked()
         elif button_name == "OPTIONS":
@@ -95,9 +94,9 @@ class FootstepApp:
             self.trigger_percent = max(LOWEST_TRIGGER, self.trigger_percent - TRIGGER_STEP)
         elif button_name == "LESS":
             self.trigger_percent = min(HIGHEST_TRIGGER, self.trigger_percent + TRIGGER_STEP)
-        elif typed_letter == "n":
+        elif button_name == "MUSIC":
             self.speaker.toggle_music()
-        elif button_name == "QUIT" or typed_letter == "q":
+        elif button_name == "QUIT":
             self.is_running = False
 
     def handle_start_clicked(self):
@@ -124,7 +123,8 @@ class FootstepApp:
 
     def draw_options_screen(self):
         sensitivity_level = (HIGHEST_TRIGGER - self.trigger_percent) // TRIGGER_STEP + 1
-        self.window.draw_options_screen(sensitivity_level, HIGHEST_LEVEL)
+        music_on = not self.speaker.music_muted
+        self.window.draw_options_screen(sensitivity_level, HIGHEST_LEVEL, music_on)
 
     def draw_game_screen(self):
         frame = self.camera.read_frame()
