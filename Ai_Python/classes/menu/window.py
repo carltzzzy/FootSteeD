@@ -70,6 +70,7 @@ class Window:
         self.create_options_panel()
         self.create_game_panel()
         self.show_buttons("title")
+        self.is_loading = True  # the mouse does nothing until loading ends
 
     def create_title_panel(self):
         left = SCREEN_MIDDLE - 130
@@ -98,7 +99,13 @@ class Window:
         else:
             self.visible_buttons = self.game_panel
 
+    def finish_loading(self):
+        self.is_loading = False
+        self.last_input_time = time.time()
+
     def handle_mouse(self, event, mouse_x, mouse_y, flags, extra):
+        if self.is_loading:  # no hover or click sounds yet
+            return
         mouse_x, mouse_y = int(mouse_x / self.scale), int(mouse_y / self.scale)
         if event != cv2.EVENT_MOUSEMOVE or (mouse_x, mouse_y) != self.mouse_position:
             self.last_input_time = time.time()  # you are not idle
@@ -284,4 +291,5 @@ class Window:
             shortcuts.append("Q = Quit")
             self.painter.draw_cloud("    ".join(shortcuts), VIDEO_LEFT + VIDEO_WIDTH // 2, 470)
         else:
+            shortcuts.append("N = Music")
             self.painter.draw_cloud("    ".join(shortcuts), 990, 80)

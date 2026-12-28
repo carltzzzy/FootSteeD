@@ -51,6 +51,7 @@ class FootstepApp:
 
     def run(self):
         self.is_running = self.load_files()  # False if you closed the window
+        self.window.finish_loading()
         ai_thread = threading.Thread(target=self.run_ai)  # the AI works beside the screen
         ai_thread.start()
         try:
@@ -62,6 +63,7 @@ class FootstepApp:
         finally:
             self.is_running = False  # tells the AI to stop, even after an error
             ai_thread.join()
+            self.speaker.close()
 
     def run_ai(self):
         """Look and listen again and again, without making the screen wait."""
@@ -93,6 +95,8 @@ class FootstepApp:
             self.trigger_percent = max(LOWEST_TRIGGER, self.trigger_percent - TRIGGER_STEP)
         elif button_name == "LESS":
             self.trigger_percent = min(HIGHEST_TRIGGER, self.trigger_percent + TRIGGER_STEP)
+        elif typed_letter == "n":
+            self.speaker.toggle_music()
         elif button_name == "QUIT" or typed_letter == "q":
             self.is_running = False
 
@@ -104,6 +108,8 @@ class FootstepApp:
 
     def change_scene(self, new_scene):
         self.scene = new_scene
+        # no music on the camera screen, so the microphone can hear footsteps
+        self.speaker.music_wanted = new_scene != "game"
         self.newest_frame = None  # the AI rests outside the camera screen
         self.people = []
         self.window.show_buttons(new_scene)
