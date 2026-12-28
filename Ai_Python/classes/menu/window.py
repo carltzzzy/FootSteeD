@@ -9,7 +9,7 @@ from classes.menu.profile_panel import ProfilePanel
 from classes.settings import (WHITE, GRAY, DARK, ACCENT, GREEN, CARD, CARD_LIGHT, BOLD_FONT, APP_NAME,
     SCREEN_WIDTH, SCREEN_HEIGHT, SCREEN_MIDDLE, CREDIT_TEXT, PURPOSE_TEXT,
     VIDEO_LEFT, VIDEO_TOP, VIDEO_WIDTH, VIDEO_HEIGHT, SIGN_LEFT, SIGN_WIDTH,
-    ARROW_CURSOR, CURSOR_SETTING, HINT_EVERY_SECONDS, HINT_STAYS_SECONDS)
+    ARROW_CURSOR, CURSOR_SETTING, BIGGEST_SCALE, HINT_EVERY_SECONDS, HINT_STAYS_SECONDS)
 from classes.menu.stick_figure import MOVEMENTS, StickFigure
 
 UP_KEYS = [2490368, 65362, ord("w")]  # up arrow (Windows, Linux) or W
@@ -24,10 +24,13 @@ class Window:
     def __init__(self, speaker):
         self.speaker = speaker
         self.selected_index = 0  # which button is highlighted
+        ctypes.windll.user32.SetProcessDPIAware()  # stops Windows from blurring the window
         screen_width = ctypes.windll.user32.GetSystemMetrics(0)
         screen_height = ctypes.windll.user32.GetSystemMetrics(1)
         # the biggest size that still fits on your screen
         scale = min(screen_width * 0.9 / SCREEN_WIDTH, screen_height * 0.8 / SCREEN_HEIGHT)
+        scale = min(scale, BIGGEST_SCALE)
+        self.scale = scale
         width = int(SCREEN_WIDTH * scale)
         height = int(SCREEN_HEIGHT * scale)
         cv2.namedWindow(self.TITLE, cv2.WINDOW_NORMAL | cv2.WINDOW_GUI_NORMAL)
@@ -36,10 +39,12 @@ class Window:
         self.use_arrow_cursor()
         self.logo = Logo()
         self.logo.use_as_icon(self.TITLE)
-        self.painter = Painter(self.TITLE)
+        self.painter = Painter(self.TITLE, scale)
         self.figure = StickFigure()
         cv2.setMouseCallback(self.TITLE, self.handle_mouse)  # OpenCV runs this for the mouse
         self.clicked_button = None
+        self.frames_per_second = 0.0
+        self.last_frame_time = time.time()
         self.initialize_ui()
 
     def use_arrow_cursor(self):
@@ -94,6 +99,7 @@ class Window:
             self.visible_buttons = self.game_panel
 
     def handle_mouse(self, event, mouse_x, mouse_y, flags, extra):
+        mouse_x, mouse_y = int(mouse_x / self.scale), int(mouse_y / self.scale)
         if event != cv2.EVENT_MOUSEMOVE or (mouse_x, mouse_y) != self.mouse_position:
             self.last_input_time = time.time()  # you are not idle
         self.mouse_position = (mouse_x, mouse_y)
@@ -126,7 +132,8 @@ class Window:
 
     def read_key(self):
         """Move through the menu with the keyboard, or return the typed_letter typed."""
-        key_code = cv2.waitKeyEx(10)
+        wait = 1 if self.scene == "game" else 15  # the camera already sets the pace
+        key_code = cv2.waitKeyEx(wait)
         if key_code == -1:  # nothing pressed
             return ""
         self.last_input_time = time.time()
@@ -200,6 +207,12 @@ class Window:
 
     def draw_camera_screen(self, frame, people, cards, movement, profiles, total_count):
         screen = self.painter.new_screen()
+        now = time.time()
+        speed = 1 / max(now - self.last_frame_time, 0.001)
+        self.frames_per_second = self.frames_per_second * 0.9 + speed * 0.1  # steady number
+        self.last_frame_time = now
+        self.painter.draw_box(screen, VIDEO_LEFT - 8, 14, 345, 44, CARD)
+        self.painter.draw_text(f"{self.frames_per_second:.0f} FPS", 430, 44, 16, GRAY)
         self.draw_video(screen, frame, people)
         self.painter.draw_text(APP_NAME, VIDEO_LEFT, 44, 26, font=BOLD_FONT)
         for index, (title, value, is_active) in enumerate(cards):
@@ -210,22 +223,21 @@ class Window:
         self.painter.show(screen)
 
     def draw_video(self, screen, frame, people):
-        """Shrink the camera picture without stretching it, then mark each person."""
+        """Fit the camera picture without stretching it, then mark each person."""
         shrink = min(VIDEO_WIDTH / frame.shape[1], VIDEO_HEIGHT / frame.shape[0])
-        video = cv2.resize(frame, None, fx=shrink, fy=shrink)
-        video_height, video_width = video.shape[:2]
+        video_width, video_height = int(frame.shape[1] * shrink), int(frame.shape[0] * shrink)
         left = VIDEO_LEFT + (VIDEO_WIDTH - video_width) // 2
         top = VIDEO_TOP + (VIDEO_HEIGHT - video_height) // 2
+        video = frame.copy()  # the AI is still reading the original
         for person in people:
             box = person.box
-            box_left, box_top = int(box.origin_x * shrink), int(box.origin_y * shrink)
-            box_size = (int(box.width * shrink), int(box.height * shrink))
-            cv2.rectangle(video, (box_left, box_top, *box_size), GREEN, 2, cv2.LINE_AA)
+            cv2.rectangle(video, (box.origin_x, box.origin_y, box.width, box.height),
+                          GREEN, round(2 / shrink), cv2.LINE_AA)
             if person.number is not None:
-                label_left = left + max(box_left, 0) + 8
-                label_bottom = top + max(box_top, 0) + 24
+                label_left = left + int(max(box.origin_x, 0) * shrink) + 8
+                label_bottom = top + int(max(box.origin_y, 0) * shrink) + 24
                 self.painter.draw_text(f"#{person.number}", label_left, label_bottom, 20, GREEN, font=BOLD_FONT)
-        screen[top:top + video_height, left:left + video_width] = video
+        self.painter.draw_picture(video, left, top, video_width, video_height)
 
     def draw_card(self, screen, left, title, value, is_active):
         top = SCREEN_HEIGHT - 60
@@ -238,7 +250,8 @@ class Window:
     def draw_movement_sign(self, screen, movement):
         sign_middle = SIGN_LEFT + SIGN_WIDTH // 2
         self.painter.draw_box(screen, SIGN_LEFT, VIDEO_TOP, SIGN_WIDTH, VIDEO_HEIGHT, CARD)
-        self.figure.draw(screen, movement, sign_middle, 180)
+        if movement != "NOBODY":
+            self.figure.draw(screen, movement, sign_middle, 180)
         self.painter.draw_text(movement.title(), sign_middle, 290, 24, ACCENT, font=BOLD_FONT, anchor="ms")
         for index, name in enumerate(MOVEMENTS):  # list of all types
             row_top = 315 + index * 34

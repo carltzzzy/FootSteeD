@@ -9,8 +9,7 @@ MINIMUM_SCORE = 0.5  # how sure the AI must be (0 to 1)
 MINIMUM_PET_SCORE = 0.6  # pets must be surer, to avoid false pets
 SAME_BODY_OVERLAP = 0.7  # a pet box this much inside a person box is that person
 SECONDS_BEFORE_PROFILE = 1
-SECONDS_TO_WAIT_FOR_FACE = 3  # after this, number them even with no face seen
-SECONDS_BETWEEN_FACE_CHECKS = 0.5
+SECONDS_BETWEEN_FACE_CHECKS = 0.2  # also how often the profile picture moves
 SAME_LOOK_SCORE = 0.7  # 1 means the colors are exactly alike
 
 class PersonDetector:
@@ -45,30 +44,24 @@ class PersonDetector:
                 if kind == "Person":  # it was mistaken for a pet before
                     person.kind = kind
             visible_people.append(person)
-            person.take_picture(frame)  # this makes the profile a live video
         for person in visible_people:
             self.check_profile(person, frame, visible_people)
         return visible_people
 
     def check_profile(self, person, frame, visible_people):
-        """Look for a face, then give a new or an old number."""
-        first_face = False
+        """People get a profile only after their face is seen. Pets need no face."""
         now = time.time()
-        if person.kind == "Person" and now - person.last_face_check >= SECONDS_BETWEEN_FACE_CHECKS:
+        if person.kind != "Person":
+            person.take_picture(frame)
+        elif now - person.last_face_check >= SECONDS_BETWEEN_FACE_CHECKS:
             person.last_face_check = now
             face = self.face_matcher.read_face(frame, person.box)
-            if face is not None:
-                first_face = len(person.faces) == 0
+            if face is not None:  # so the picture is never an empty room
                 person.remember_face(face)
-        seconds_seen = now - person.first_seen
-        if person.number is None:
-            ready = len(person.faces) > 0 or person.kind != "Person"
-            if seconds_seen >= SECONDS_TO_WAIT_FOR_FACE or (ready and seconds_seen >= SECONDS_BEFORE_PROFILE):
-                self.add_profile(person, visible_people)
-        elif first_face:  # numbered without a face: now check if we know them
-            old_profile = self.find_old_profile(person, visible_people)
-            if old_profile is not None:
-                self.continue_profile(person, old_profile)
+                person.take_picture(frame)
+        has_picture = person.kind != "Person" or len(person.faces) > 0
+        if person.number is None and has_picture and now - person.first_seen >= SECONDS_BEFORE_PROFILE:
+            self.add_profile(person, visible_people)
 
     def remove_false_pets(self, detections):
         """Return the people first, then only the pets that are real."""
@@ -140,18 +133,16 @@ class PersonDetector:
         self.total_count = len(self.profiles)
 
     def find_old_profile(self, person, visible_people):
-        """Return the saved profile of this same person, or None.
-        Faces decide when both have one. Clothes colors are the backup."""
+        """Return the saved profile of this same person or pet, or None."""
         best_profile = None
         best_score = 0.0
         for profile in self.profiles:
-            if profile is person or profile.kind != person.kind or profile in visible_people:
+            if profile.kind != person.kind or profile in visible_people:
                 continue
-            if person.faces and profile.faces:
+            if person.kind == "Person":  # people are matched by face only
                 score = self.compare_faces(person, profile)
                 is_same = score >= SAME_FACE_SCORE
-                score += 1  # a face match beats a color match
-            else:
+            else:  # pets are matched by their colors
                 score = cv2.compareHist(profile.look, person.look, cv2.HISTCMP_CORREL)
                 is_same = score >= SAME_LOOK_SCORE
             if is_same and score > best_score:

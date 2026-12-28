@@ -1,3 +1,4 @@
+import time
 from classes.settings import GRAY, ACCENT, CARD, BOLD_FONT, VIDEO_TOP
 
 class ProfilePanel:
@@ -35,10 +36,13 @@ class ProfilePanel:
     def draw_profile(self, screen, person, top):
         left = self.LEFT
         self.painter.draw_box(screen, left, top, self.WIDTH, 115, CARD)
-        screen[top + 10:top + 80, left + 10:left + 70] = person.picture
+        self.painter.draw_picture(person.picture, left + 10, top + 10, 60, 70)
         seconds_seen = int(person.last_seen - person.first_seen)
         self.painter.draw_text(f"{person.kind} #{person.number}", left + 82, top + 30, 18, ACCENT, font=BOLD_FONT)
-        self.painter.draw_text(person.movement.title(), left + 82, top + 54, 16)
+        status = "Left"
+        if time.time() - person.last_seen < 1:  # still in front of the camera
+            status = person.movement.title()
+        self.painter.draw_text(status, left + 82, top + 54, 16)
         self.painter.draw_text(person.direction, left + 82, top + 76, 15, GRAY)
         self.painter.draw_text(f"{person.arrival_time}  ({seconds_seen}s)", left + 12, top + 103, 14, GRAY)
 

@@ -1,7 +1,9 @@
+import threading
 import time
 from classes.camera.camera import Camera
 from classes.camera.person_detector import PersonDetector
 from classes.menu.window import Window
+from classes.settings import SECONDS_BETWEEN_AI_CHECKS
 from classes.sound.detector import FootstepDetector
 from classes.sound.microphone import Microphone
 from classes.sound.speaker import Speaker
@@ -28,6 +30,8 @@ class FootstepApp:
         self.sound_score = 0.0
         self.last_sound_check = 0.0
         self.is_running = True
+        self.newest_frame = None  # shared with the AI
+        self.people = []  # the newest answer from the AI
 
     def load_files(self):
         """Show the loading screen while the AI files are loaded."""
@@ -47,11 +51,34 @@ class FootstepApp:
 
     def run(self):
         self.is_running = self.load_files()  # False if you closed the window
+        ai_thread = threading.Thread(target=self.run_ai)  # the AI works beside the screen
+        ai_thread.start()
+        try:
+            while self.is_running:
+                self.draw()
+                self.update()
+                if not self.window.is_open():  # you clicked the X button
+                    self.is_running = False
+        finally:
+            self.is_running = False  # tells the AI to stop, even after an error
+            ai_thread.join()
+
+    def run_ai(self):
+        """Look and listen again and again, without making the screen wait."""
+        checked_frame = None
         while self.is_running:
-            self.draw()
-            self.update()
-            if not self.window.is_open():  # you clicked the X button
-                self.is_running = False
+            frame = self.newest_frame
+            if frame is None or frame is checked_frame:  # nothing new to check
+                time.sleep(0.01)
+                continue
+            checked_frame = frame
+            started = time.time()
+            self.people = self.person_detector.find_people(frame)
+            if time.time() - self.last_sound_check > SECONDS_BETWEEN_SOUND_CHECKS:
+                self.sound_score = self.footstep_detector.get_score(
+                    self.microphone.audio, self.microphone.SAMPLE_RATE)
+                self.last_sound_check = time.time()
+            time.sleep(max(0, SECONDS_BETWEEN_AI_CHECKS - (time.time() - started)))  # rest
 
     def update(self):  # reacts to buttons and keys
         button_name = self.window.take_clicked_button()
@@ -77,6 +104,8 @@ class FootstepApp:
 
     def change_scene(self, new_scene):
         self.scene = new_scene
+        self.newest_frame = None  # the AI rests outside the camera screen
+        self.people = []
         self.window.show_buttons(new_scene)
 
     def draw(self):
@@ -96,22 +125,20 @@ class FootstepApp:
         if frame is None:  # no camera picture: go back to the menu
             self.change_scene("title")
             return
-        if time.time() - self.last_sound_check > SECONDS_BETWEEN_SOUND_CHECKS:
-            self.sound_score = self.footstep_detector.get_score(self.microphone.audio, self.microphone.SAMPLE_RATE)
-            self.last_sound_check = time.time()
-        people = self.person_detector.find_people(frame)
-        movement = "STILL"
+        self.newest_frame = frame
+        people = self.people
+        movement = "NOBODY"  # stays this way when no one is in front
         biggest_area = 0
         for person in people:  # the sign follows the biggest one
             area = person.box.width * person.box.height
             if area > biggest_area:
                 biggest_area = area
                 movement = person.movement
-        is_moving = movement != "STILL"
+        is_moving = movement not in ("STILL", "NOBODY")
         heard_footsteps = self.sound_score * 100 >= self.trigger_percent
         cards = [("PEOPLE / PETS", str(len(people)), False),
                  ("MOVEMENT", movement.title(), is_moving),
                  (f"SOUND {self.sound_score:.0%}", "Footsteps" if heard_footsteps else "Quiet", heard_footsteps)]
         self.window.draw_camera_screen(frame, people, cards, movement,
-                                       self.person_detector.profiles,
+                                       list(self.person_detector.profiles),
                                        self.person_detector.total_count)

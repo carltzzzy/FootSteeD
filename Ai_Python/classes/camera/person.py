@@ -5,8 +5,8 @@ import numpy as np
 class Person:
     """One person or pet, and the information shown in its profile."""
 
-    PICTURE_WIDTH, PICTURE_HEIGHT = 60, 70
-    FACES_KEPT = 8
+    PICTURE_WIDTH, PICTURE_HEIGHT = 120, 140
+    FACES_KEPT = 20
 
     def __init__(self, kind, box):
         self.kind = kind
