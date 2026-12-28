@@ -1,10 +1,10 @@
 import time
 from classes.camera.camera import Camera
+from classes.camera.person_detector import PersonDetector
+from classes.menu.window import Window
 from classes.sound.detector import FootstepDetector
 from classes.sound.microphone import Microphone
-from classes.camera.person_detector import PersonDetector
 from classes.sound.speaker import Speaker
-from classes.menu.window import Window
 
 # sound score (in percent) needed to say "Footsteps"; lower = more sensitive
 STARTING_TRIGGER = 10

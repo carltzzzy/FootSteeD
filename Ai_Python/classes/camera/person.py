@@ -6,11 +6,14 @@ class Person:
     """One person or pet, and the information shown in its profile."""
 
     PICTURE_WIDTH, PICTURE_HEIGHT = 60, 70
+    FACES_KEPT = 8
 
     def __init__(self, kind, box):
         self.kind = kind
         self.box = box
         self.look = None  # the colors of this person, saved with the profile
+        self.faces = []  # face numbers, kept only while the program runs
+        self.last_face_check = 0.0
         self.number = None  # given after half a second in view
         self.picture = np.zeros((self.PICTURE_HEIGHT, self.PICTURE_WIDTH, 3), np.uint8)
         self.first_seen = time.time()
@@ -37,6 +40,10 @@ class Person:
             self.movement = "STILL"
         else:
             self.movement = self.measure_movement()
+
+    def remember_face(self, face):
+        self.faces.append(face)
+        self.faces = self.faces[-self.FACES_KEPT:]
 
     def take_picture(self, frame):
         """Save the newest view. The last one stays when the person leaves."""

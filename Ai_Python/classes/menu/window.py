@@ -6,10 +6,10 @@ from classes.menu.button import Button
 from classes.menu.logo import Logo
 from classes.menu.text import Painter
 from classes.menu.profile_panel import ProfilePanel
-from classes.settings import (WHITE, GRAY, DARK, ACCENT, GREEN, CARD, CARD_LIGHT, BOLD_FONT, IDLE_SECONDS,
+from classes.settings import (WHITE, GRAY, DARK, ACCENT, GREEN, CARD, CARD_LIGHT, BOLD_FONT, APP_NAME,
     SCREEN_WIDTH, SCREEN_HEIGHT, SCREEN_MIDDLE, CREDIT_TEXT, PURPOSE_TEXT,
     VIDEO_LEFT, VIDEO_TOP, VIDEO_WIDTH, VIDEO_HEIGHT, SIGN_LEFT, SIGN_WIDTH,
-    ARROW_CURSOR, CURSOR_SETTING)
+    ARROW_CURSOR, CURSOR_SETTING, HINT_EVERY_SECONDS, HINT_STAYS_SECONDS)
 from classes.menu.stick_figure import MOVEMENTS, StickFigure
 
 UP_KEYS = [2490368, 65362, ord("w")]  # up arrow (Windows, Linux) or W
@@ -19,7 +19,7 @@ ENTER_KEY = 13
 class Window:
     """Everything you see: the menu, the camera and the animated sign."""
 
-    TITLE = "Footstep Detector"
+    TITLE = APP_NAME
 
     def __init__(self, speaker):
         self.speaker = speaker
@@ -160,7 +160,7 @@ class Window:
             percent = start_percent + (end_percent - start_percent) * step // 35
             screen = self.painter.new_screen()
             self.logo.draw(screen)
-            self.painter.draw_centered("AI Footstep Detector", 200, 44)
+            self.painter.draw_centered(APP_NAME, 200, 44)
             spin_angle = int(time.time() * 400) % 360
             cv2.ellipse(screen, (SCREEN_MIDDLE, 275), (32, 32), spin_angle, 0, 270, ACCENT, 5, cv2.LINE_AA)
             self.painter.draw_box(screen, 340, 362, 500, 10, CARD_LIGHT)
@@ -176,7 +176,7 @@ class Window:
     def draw_title_screen(self):
         screen = self.painter.new_screen()
         self.logo.draw(screen)
-        self.painter.draw_centered("AI Footstep Detector", 190, 46)
+        self.painter.draw_centered(APP_NAME, 190, 46)
         self.painter.draw_centered("See who is moving. Hear every step.", 228, 18, GRAY)
         self.figure.draw(screen, "WALKING", 290, 340)
         self.figure.draw(screen, "RUNNING", 890, 340)
@@ -201,7 +201,7 @@ class Window:
     def draw_camera_screen(self, frame, people, cards, movement, profiles, total_count):
         screen = self.painter.new_screen()
         self.draw_video(screen, frame, people)
-        self.painter.draw_text("AI Footstep Detector", VIDEO_LEFT, 44, 26, font=BOLD_FONT)
+        self.painter.draw_text(APP_NAME, VIDEO_LEFT, 44, 26, font=BOLD_FONT)
         for index, (title, value, is_active) in enumerate(cards):
             self.draw_card(screen, 20 + index * 385, title, value, is_active)
         self.draw_movement_sign(screen, movement)
@@ -257,14 +257,18 @@ class Window:
             middle_x = button.left + button.width // 2
             middle_y = button.top + button.height // 2
             self.painter.draw_text(button.name.title(), middle_x, middle_y, 20, text_color, font=BOLD_FONT, anchor="mm")
-        if time.time() - self.last_input_time > IDLE_SECONDS:
-            self.draw_hints(screen)
+        self.draw_cloud_hint()
 
-    def draw_hints(self, screen):
-        """Animated arrows that point at each button and name its key."""
-        slide = int(6 * math.sin(time.time() * 6))
+    def draw_cloud_hint(self):
+        """While you are idle, a cloud appears now and then with the shortcut keys."""
+        idle_seconds = time.time() - self.last_input_time
+        if idle_seconds < HINT_EVERY_SECONDS or idle_seconds % HINT_EVERY_SECONDS > HINT_STAYS_SECONDS:
+            return
+        shortcuts = []
         for button in self.visible_buttons:
-            left = button.left + button.width + 14 + slide
-            middle = button.top + button.height // 2
-            cv2.arrowedLine(screen, (left + 30, middle), (left, middle), ACCENT, 2, cv2.LINE_AA, tipLength=0.4)
-            self.painter.draw_text(f"Press {button.shortcut.upper()}", left + 40, middle, 15, GRAY, anchor="lm")
+            shortcuts.append(f"{button.shortcut.upper()} = {button.name.title()}")
+        if self.scene == "game":
+            shortcuts.append("Q = Quit")
+            self.painter.draw_cloud("    ".join(shortcuts), VIDEO_LEFT + VIDEO_WIDTH // 2, 470)
+        else:
+            self.painter.draw_cloud("    ".join(shortcuts), 990, 80)
