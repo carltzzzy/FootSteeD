@@ -19,8 +19,6 @@ class PersonDetector:
             base_options=BaseOptions(model_asset_path="tflite/efficientdet_lite0.tflite"),
             category_allowlist=["person", "cat", "dog"], score_threshold=MINIMUM_SCORE)
         self.object_model = vision.ObjectDetector.create_from_options(options)
-        self.face_matcher = FaceMatcher()
-        self.pet_filter = PetFilter()
         self.people_in_view = []
         self.profiles = []  # newest first
         self.total_count = 0
@@ -48,20 +46,31 @@ class PersonDetector:
             self.check_profile(person, frame, visible_people)
         return visible_people
 
-    def check_profile(self, person, frame, visible_people):
-        """People get a profile only after their face is seen. Pets need no face."""
-        now = time.time()
-        if person.kind != "Person":
-            person.take_picture(frame)
-        elif now - person.last_face_check >= SECONDS_BETWEEN_FACE_CHECKS:
-            person.last_face_check = now
-            face = self.face_matcher.read_face(frame, person.box)
-            if face is not None:  # so the picture is never an empty room
-                person.remember_face(face)
-                person.take_picture(frame)
-        has_picture = person.kind != "Person" or len(person.faces) > 0
-        if person.number is None and has_picture and now - person.first_seen >= SECONDS_BEFORE_PROFILE:
-            self.add_profile(person, visible_people)
+    def remove_false_pets(self, detections):
+        """Return the people first, then only the pets that are real."""
+        people = []
+        pets = []
+        for detection in detections:
+            if detection.categories[0].category_name == "person":
+                people.append(detection)
+            elif detection.categories[0].score >= MINIMUM_PET_SCORE:
+                pets.append(detection)
+        real_pets = []
+        for pet in pets:
+            if not self.is_on_a_person(pet.bounding_box, people):
+                real_pets.append(pet)
+        return people + real_pets
+
+    def is_on_a_person(self, pet_box, people):
+        for person in people:
+            box = person.bounding_box
+            right = min(pet_box.origin_x + pet_box.width, box.origin_x + box.width)
+            bottom = min(pet_box.origin_y + pet_box.height, box.origin_y + box.height)
+            shared_width = max(0, right - max(pet_box.origin_x, box.origin_x))
+            shared_height = max(0, bottom - max(pet_box.origin_y, box.origin_y))
+            if shared_width * shared_height > SAME_BODY_OVERLAP * pet_box.width * pet_box.height:
+                return True
+        return False
 
     def find_same_person(self, box, already_matched):
         """Return the known person closest to this box, or None if new."""
