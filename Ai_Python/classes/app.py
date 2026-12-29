@@ -2,18 +2,15 @@ import threading
 import time
 from classes.camera.camera import Camera
 from classes.camera.person_detector import PersonDetector
+from classes.camera.profile_saver import ProfileSaver
 from classes.menu.window import Window
-from classes.settings import SECONDS_BETWEEN_AI_CHECKS
+from classes.settings import (SECONDS_BETWEEN_AI_CHECKS, SECONDS_BETWEEN_SOUND_CHECKS,
+    STARTING_TRIGGER, LOWEST_TRIGGER, HIGHEST_TRIGGER, TRIGGER_STEP)
 from classes.sound.detector import FootstepDetector
 from classes.sound.microphone import Microphone
 from classes.sound.speaker import Speaker
 
-# sound score (in percent) needed to say "Footsteps"; lower = more sensitive
-STARTING_TRIGGER = 10
-LOWEST_TRIGGER, HIGHEST_TRIGGER = 5, 50
-TRIGGER_STEP = 5
 HIGHEST_LEVEL = (HIGHEST_TRIGGER - LOWEST_TRIGGER) // TRIGGER_STEP + 1
-SECONDS_BETWEEN_SOUND_CHECKS = 0.5
 
 class FootstepApp:
     """Switches between the menu screens and the camera screen."""
@@ -21,6 +18,7 @@ class FootstepApp:
     def __init__(self):
         self.speaker = Speaker()
         self.window = Window(self.speaker)
+        self.profile_saver = ProfileSaver()
         self.person_detector = None  # made on the loading screen
         self.footstep_detector = None
         self.camera = None
@@ -88,6 +86,8 @@ class FootstepApp:
             self.handle_start_clicked()
         elif button_name == "OPTIONS":
             self.change_scene("options")
+        elif button_name == "SAVE":
+            self.window.show_message(self.profile_saver.save(list(self.person_detector.profiles)))
         elif button_name in ("BACK", "MENU"):
             self.change_scene("title")
         elif button_name == "MORE":

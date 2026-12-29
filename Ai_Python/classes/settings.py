@@ -11,9 +11,14 @@ DUNES = [((40, 130, 225), 390, 45, 190, 0.0),
          ((24, 70, 135), 525, 25, 230, 4.0),
          ((16, 40, 80), 585, 14, 160, 1.0)]
 SAND_GRAINS = 70  # tiny dots that blow across the screen
-BIGGEST_SCALE = 1.25  # a very big window makes the app slower
+BIGGEST_SCALE = 1.7  # sharpest drawing size; lower it if the app is slow
+SMALLEST_SCALE = 0.4  # letters cannot be drawn smaller than this
+MAXIMIZE_WINDOW = 3  # Windows ID number for "make the window full size"
 SECONDS_BETWEEN_AI_CHECKS = 0.1  # leaves the processor time to draw
-NORMAL_FONT, BOLD_FONT = "segoeui.ttf", "seguisb.ttf"  # Windows fonts
+NORMAL_FONT, BOLD_FONT = "trebuc.ttf", "trebucbd.ttf"  # Trebuchet, a Windows font
+# the place for the real weather (Manila is 14.60, 120.98 and Davao is 7.07, 125.61)
+WEATHER_CITY = "Cebu City"
+WEATHER_LATITUDE, WEATHER_LONGITUDE = 10.32, 123.89
 HINT_EVERY_SECONDS = 30  # while you are idle, the cloud comes back this often
 HINT_STAYS_SECONDS = 6  # how long the cloud stays each time
 SCREEN_WIDTH, SCREEN_HEIGHT = 1180, 620
@@ -30,4 +35,11 @@ VIDEO_LEFT, VIDEO_TOP = 20, 70
 VIDEO_WIDTH, VIDEO_HEIGHT = 640, 480
 SIGN_LEFT, SIGN_WIDTH = 680, 200
 ARROW_CURSOR = 32512  # Windows ID number of the normal arrow
+SHIFT_KEY, ALT_KEY, F4_KEY = 0x10, 0x12, 0x73  # Windows ID numbers of these keys
+RESTORE_WINDOW = 9  # Windows ID number for "normal size again"
+# sound score (in percent) needed to say "Footsteps"; lower = more sensitive
+STARTING_TRIGGER = 10
+LOWEST_TRIGGER, HIGHEST_TRIGGER = 5, 50
+TRIGGER_STEP = 5
+SECONDS_BETWEEN_SOUND_CHECKS = 0.5
 CURSOR_SETTING = -12  # Windows ID number of a window's cursor
