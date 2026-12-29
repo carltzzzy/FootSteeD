@@ -1,70 +1,23 @@
-"""The real weather from the internet, and how the sky looks because of it."""
-import http.client
-import json
+"""How the sky looks: the time of day and the weather."""
 import math
-import threading
 import time
-import urllib.request
 import cv2
 import numpy as np
-from classes.settings import (SKY_TOP, SKY_BOTTOM, SUN_COLOR, WHITE, SCREEN_WIDTH, SCREEN_HEIGHT,
-    WEATHER_CITY, WEATHER_LATITUDE, WEATHER_LONGITUDE)
-
-WEATHER_ADDRESS = ("https://api.open-meteo.com/v1/forecast?current=temperature_2m,weather_code,is_day"
-    f"&latitude={WEATHER_LATITUDE}&longitude={WEATHER_LONGITUDE}")
-MINUTES_BETWEEN_CHECKS = 10
-
-class WeatherReport:
-    """Asks Open-Meteo (a free weather website) about the weather now."""
-
-    def __init__(self):
-        self.kind = "CLEAR"  # CLEAR, CLOUDY, RAIN or STORM
-        self.temperature = None  # None until the internet answers
-        self.is_day = 6 <= time.localtime().tm_hour < 18  # guess from your clock
-        threading.Thread(target=self.keep_checking, daemon=True).start()
-
-    def keep_checking(self):
-        while True:
-            wait_minutes = MINUTES_BETWEEN_CHECKS
-            try:
-                with urllib.request.urlopen(WEATHER_ADDRESS, timeout=10) as answer:
-                    self.read_answer(json.load(answer))
-            except (OSError, ValueError, KeyError, http.client.HTTPException):
-                wait_minutes = 1  # no internet: try again soon
-            time.sleep(wait_minutes * 60)
-
-    def read_answer(self, data):
-        current = data["current"]
-        self.kind = self.name_weather(current["weather_code"])
-        self.is_day = current["is_day"] == 1
-        self.temperature = round(current["temperature_2m"])
-
-    def name_weather(self, code):
-        """Turn the world weather code number into a simple word."""
-        if code >= 95:
-            return "STORM"
-        if 51 <= code <= 67 or 80 <= code <= 82:
-            return "RAIN"
-        if code >= 2:
-            return "CLOUDY"
-        return "CLEAR"
-
-    def get_label(self):
-        if self.temperature is None:
-            return "Weather offline"
-        words = {"CLEAR": "Sunny" if self.is_day else "Clear", "CLOUDY": "Cloudy",
-                 "RAIN": "Rainy", "STORM": "Storm"}
-        return f"{WEATHER_CITY}  {self.temperature}°C  {words[self.kind]}"
+from classes.menu.weather_report import WeatherReport
+from classes.settings import SKY_TOP, SKY_BOTTOM, SUN_COLOR, WHITE, SCREEN_WIDTH, SCREEN_HEIGHT
 
 class Sky:
     """Paints the sky: sun or moon, stars, clouds, rain and lightning."""
 
-    ACROSS, MIDDLE_HEIGHT, RADIUS = 930, 290, 62  # where the sun and moon are
+    MORNING_PLACE, AFTERNOON_PLACE, NIGHT_PLACE = 250, 930, 930  # left to right
+    MIDDLE_HEIGHT, RADIUS = 290, 62
 
     def __init__(self):
         self.report = WeatherReport()
+        self.across = self.AFTERNOON_PLACE  # where the sun or moon is now
         # top and bottom colors (blue, green, red) of each sky
-        self.skies = {"DAY": self.make_gradient(SKY_TOP, SKY_BOTTOM),
+        self.skies = {"MORNING": self.make_gradient((215, 165, 110), (170, 215, 255)),
+                      "AFTERNOON": self.make_gradient(SKY_TOP, SKY_BOTTOM),
                       "GRAY": self.make_gradient((80, 75, 75), (150, 165, 180)),
                       "NIGHT": self.make_gradient((45, 20, 12), (110, 60, 45))}
 
@@ -75,19 +28,21 @@ class Sky:
     def paint(self):
         """Make a new picture of everything behind the dunes."""
         now = time.time()
-        kind = self.report.kind
-        rainy = kind in ("RAIN", "STORM")
-        if not self.report.is_day:
+        kind, period = self.report.get_kind(), self.report.get_period()
+        gray = kind in ("CLOUDY", "RAIN", "STORM")
+        self.across = {"MORNING": self.MORNING_PLACE, "AFTERNOON": self.AFTERNOON_PLACE,
+                       "NIGHT": self.NIGHT_PLACE}[period]
+        if period == "NIGHT":
             screen = self.skies["NIGHT"].copy()
             self.draw_stars(screen, now)
             self.draw_moon(screen, now)
-        elif rainy:
+        elif gray:  # the clouds hide the sun
             screen = self.skies["GRAY"].copy()
         else:
-            screen = self.skies["DAY"].copy()
+            screen = self.skies[period].copy()
             self.draw_sun(screen, now)
         if kind != "CLEAR":
-            self.draw_clouds(screen, now, (105, 100, 100) if rainy else (215, 225, 235))
+            self.draw_clouds(screen, now, (105, 100, 100) if gray else (215, 225, 235))
         return screen
 
     def draw_sun(self, screen, now):
@@ -97,17 +52,17 @@ class Sky:
             ray_end = 92 + 10 * math.sin(now * 2 + ray)  # longer and shorter
             cv2.line(screen, self.find_point(height, angle, 74),
                      self.find_point(height, angle, ray_end), SUN_COLOR, 4, cv2.LINE_AA)
-        cv2.circle(screen, (self.ACROSS, height), self.RADIUS, SUN_COLOR, -1, cv2.LINE_AA)
+        cv2.circle(screen, (self.across, height), self.RADIUS, SUN_COLOR, -1, cv2.LINE_AA)
 
     def find_point(self, height, angle, distance):
-        return (int(self.ACROSS + distance * math.cos(angle)),
+        return (int(self.across + distance * math.cos(angle)),
                 int(height + distance * math.sin(angle)))
 
     def draw_moon(self, screen, now):
         height = int(self.MIDDLE_HEIGHT - 40 + 15 * math.sin(now * 0.3))
-        cv2.circle(screen, (self.ACROSS, height), 48, (215, 240, 250), -1, cv2.LINE_AA)
-        shadow_color = screen[height - 20, self.ACROSS + 80].tolist()  # same as the sky
-        cv2.circle(screen, (self.ACROSS + 24, height - 14), 42, shadow_color, -1, cv2.LINE_AA)
+        cv2.circle(screen, (self.across, height), 48, (215, 240, 250), -1, cv2.LINE_AA)
+        shadow_color = screen[height - 20, self.across + 80].tolist()  # same as the sky
+        cv2.circle(screen, (self.across + 24, height - 14), 42, shadow_color, -1, cv2.LINE_AA)
 
     def draw_stars(self, screen, now):
         for star in range(60):
@@ -124,12 +79,13 @@ class Sky:
 
     def paint_rain(self, screen):
         """Drawn after the dunes, so the rain falls in front of them."""
-        if self.report.kind not in ("RAIN", "STORM"):
+        kind = self.report.get_kind()
+        if kind not in ("RAIN", "STORM"):
             return
         now = time.time()
         for drop in range(130):
             x = int(drop * 137 - now * 90) % SCREEN_WIDTH
             y = int(drop * 71 + now * (550 + drop % 5 * 40)) % SCREEN_HEIGHT
             cv2.line(screen, (x, y), (x - 3, y + 16), (235, 215, 190), 1, cv2.LINE_AA)
-        if self.report.kind == "STORM" and now % 9 < 0.12:  # a soft flash of lightning
+        if kind == "STORM" and now % 9 < 0.12:  # a soft flash of lightning
             cv2.convertScaleAbs(screen, dst=screen, beta=35)

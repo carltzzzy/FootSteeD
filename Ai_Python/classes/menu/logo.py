@@ -1,8 +1,8 @@
 import ctypes
 import cv2
 import numpy as np
-from classes.settings import (SCREEN_MIDDLE, LOGO_FILE, LOGO_SIZE, LOGO_TOP, ICON_SIZE, ICON_VERSION,
-    SET_ICON_MESSAGE)
+from classes.settings import (SCREEN_MIDDLE, LOGO_FILE, LOGO_SIZE, LOGO_TOP, SMALL_ICON_SIZE, BIG_ICON_SIZE,
+    ICON_VERSION, SET_ICON_MESSAGE, SMALL_ICON_SETTING, BIG_ICON_SETTING)
 
 class Logo:
     """The app picture: on the screen and on the window."""
@@ -32,15 +32,25 @@ class Logo:
         behind_logo[:] = small_logo[:, :, :3] * solid + behind_logo * (1 - solid)
 
     def use_as_icon(self, title):
-        """Show the logo at the top left of the window."""
+        """Show the logo on the title bar and on the taskbar."""
         user32 = ctypes.windll.user32
         handle_type = ctypes.c_void_p
-        user32.CreateIconFromResourceEx.restype = handle_type
+        user32.FindWindowW.restype = handle_type
         user32.SendMessageW.argtypes = [handle_type, ctypes.c_uint, handle_type, handle_type]
-        small_logo = cv2.resize(self.picture, (ICON_SIZE, ICON_SIZE), interpolation=cv2.INTER_AREA)
-        png_data = cv2.imencode(".png", small_logo)[1].tobytes()
-        icon = user32.CreateIconFromResourceEx(png_data, len(png_data), True, ICON_VERSION,
-                                               ICON_SIZE, ICON_SIZE, 0)
+        user32.SetClassLongPtrW.argtypes = [handle_type, ctypes.c_int, handle_type]
         outer_window = user32.FindWindowW(None, title)
-        for icon_kind in (0, 1):  # 0 = small icon, 1 = big icon
-            user32.SendMessageW(outer_window, SET_ICON_MESSAGE, icon_kind, icon)
+        small_icon = self.make_icon(SMALL_ICON_SIZE)
+        big_icon = self.make_icon(BIG_ICON_SIZE)
+        user32.SendMessageW(outer_window, SET_ICON_MESSAGE, 0, small_icon)  # 0 = small
+        user32.SendMessageW(outer_window, SET_ICON_MESSAGE, 1, big_icon)  # 1 = big
+        # replace OpenCV's blank icon too
+        user32.SetClassLongPtrW(outer_window, SMALL_ICON_SETTING, small_icon)
+        user32.SetClassLongPtrW(outer_window, BIG_ICON_SETTING, big_icon)
+
+    def make_icon(self, size):
+        user32 = ctypes.windll.user32
+        user32.CreateIconFromResourceEx.restype = ctypes.c_void_p
+        small_logo = cv2.resize(self.picture, (size, size), interpolation=cv2.INTER_AREA)
+        png_data = cv2.imencode(".png", small_logo)[1].tobytes()
+        return user32.CreateIconFromResourceEx(png_data, len(png_data), True, ICON_VERSION,
+                                               size, size, 0)

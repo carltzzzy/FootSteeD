@@ -9,6 +9,7 @@ from classes.camera.pet_filter import PetFilter
 MINIMUM_SCORE = 0.5  # how sure the AI must be (0 to 1)
 SECONDS_BEFORE_PROFILE = 1
 SECONDS_BETWEEN_FACE_CHECKS = 0.2  # also how often the profile picture moves
+FACES_FOR_NEW_PROFILE = 5  # look this many times before saying "someone new"
 SAME_LOOK_SCORE = 0.7  # 1 means the colors are exactly alike
 
 class PersonDetector:
@@ -55,9 +56,10 @@ class PersonDetector:
             person.take_picture(frame)
         elif now - person.last_face_check >= SECONDS_BETWEEN_FACE_CHECKS:
             person.last_face_check = now
-            face = self.face_matcher.read_face(frame, person.box)
-            if face is not None:  # so the picture is never an empty room
+            saw_face, face = self.face_matcher.read_face(frame, person.box)
+            if face is not None:
                 person.remember_face(face)
+            if saw_face:  # so the picture is never an empty room
                 person.take_picture(frame)
         has_picture = person.kind != "Person" or len(person.faces) > 0
         if person.number is None and has_picture and now - person.first_seen >= SECONDS_BEFORE_PROFILE:
@@ -84,13 +86,24 @@ class PersonDetector:
     def add_profile(self, person, visible_people):
         person.look = person.get_look()
         old_profile = self.find_old_profile(person, visible_people)
-        if old_profile is None:  # someone new
+        if old_profile is not None:
+            self.continue_profile(person, old_profile)
+        elif self.is_surely_new(person, visible_people):
             self.last_number += 1
             person.number = self.last_number
             self.profiles.insert(0, person)
-        else:
-            self.continue_profile(person, old_profile)
         self.total_count = len(self.profiles)
+
+    def is_surely_new(self, person, visible_people):
+        if person.kind != "Person":
+            return True
+        if len(person.faces) < FACES_FOR_NEW_PROFILE:
+            return False  # keep looking
+        for other in visible_people:  # a second box around the same person
+            if other is not person and other.number is not None:
+                if self.compare_faces(person, other) >= SAME_FACE_SCORE:
+                    return False
+        return True
 
     def continue_profile(self, person, old_profile):
         """Someone who came back keeps the same number."""

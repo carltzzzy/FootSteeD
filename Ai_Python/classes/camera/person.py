@@ -7,6 +7,7 @@ class Person:
 
     PICTURE_WIDTH, PICTURE_HEIGHT = 120, 140
     FACES_KEPT = 20
+    FIRST_FACES_KEPT = 5  # never forgotten, so you stay recognizable
 
     def __init__(self, kind, box):
         self.kind = kind
@@ -43,7 +44,8 @@ class Person:
 
     def remember_face(self, face):
         self.faces.append(face)
-        self.faces = self.faces[-self.FACES_KEPT:]
+        if len(self.faces) > self.FACES_KEPT:  # forget a middle one
+            del self.faces[self.FIRST_FACES_KEPT]
 
     def take_picture(self, frame):
         """Save the newest view. The last one stays when the person leaves."""

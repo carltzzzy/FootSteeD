@@ -5,9 +5,9 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from classes.menu.hint_cloud import HintCloud
 from classes.menu.weather import Sky
-from classes.settings import (WHITE, DARK, SAND_COLOR, DUNES,
+from classes.settings import (WHITE, DARK, BOLD_FONT, SAND_COLOR, DUNES,
     SAND_GRAINS, NORMAL_FONT, SCREEN_WIDTH, SCREEN_HEIGHT, SCREEN_MIDDLE,
-    BIGGEST_SCALE, SMALLEST_SCALE, CARD)
+    BIGGEST_SCALE, SMALLEST_SCALE, CARD, MOST_STRETCH)
 
 class Painter:
     """Draws boxes and words, then shows the picture at full window size."""
@@ -44,7 +44,8 @@ class Painter:
         self.waiting_pictures = []
         self.cloud = None
         screen = self.sky.paint()
-        dunes = self.dunes if self.sky.report.is_day else self.night_dunes
+        is_night = self.sky.report.get_period() == "NIGHT"
+        dunes = self.night_dunes if is_night else self.dunes
         cv2.copyTo(dunes, self.dune_shape, screen)  # the dunes cover the sun
         wind = time.time() * 90  # how far the sand has blown
         for grain in range(SAND_GRAINS):
@@ -55,7 +56,10 @@ class Painter:
         return screen
 
     def draw_weather(self, x, y, anchor):
-        self.draw_text(self.sky.report.get_label(), x, y, 15, anchor=anchor, edge=2)
+        """The time on the first line, the weather under it."""
+        report = self.sky.report
+        self.draw_text(report.get_time_label(), x, y, 16, font=BOLD_FONT, anchor=anchor, edge=2)
+        self.draw_text(report.get_weather_label(), x, y + 21, 14, anchor=anchor, edge=2)
 
     def draw_picture(self, picture, left, top, width, height):
         """Remember a photo, so show() can place it without losing sharpness."""
@@ -106,6 +110,9 @@ class Painter:
 
     def fill_window(self, picture):
         """Put the picture in the middle of a screen exactly as big as the window."""
+        shape_change = (self.window_width / self.window_height) / (SCREEN_WIDTH / SCREEN_HEIGHT)
+        if abs(shape_change - 1) <= MOST_STRETCH:  # almost the same shape: fill it all
+            return cv2.resize(picture, (self.window_width, self.window_height))
         fit = self.find_fit()
         width, height = int(SCREEN_WIDTH * fit), int(SCREEN_HEIGHT * fit)
         if (width, height) != (picture.shape[1], picture.shape[0]):  # very big or small window

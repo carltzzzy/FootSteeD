@@ -35,7 +35,7 @@ class CameraScreen:
             self.painter.draw_text(self.message, VIDEO_LEFT, 42, 17, ACCENT, font=BOLD_FONT)
         else:
             self.painter.draw_text(APP_NAME, VIDEO_LEFT, 44, 24, font=BOLD_FONT)
-        self.painter.draw_weather(785, 42, "ms")
+        self.painter.draw_weather(785, 30, "ms")
         for index, (title, value, is_active) in enumerate(cards):
             self.draw_card(screen, 20 + index * 385, title, value, is_active)
         self.draw_movement_sign(screen, movement)

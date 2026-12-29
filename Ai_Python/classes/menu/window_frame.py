@@ -1,17 +1,20 @@
 import ctypes
 import cv2
+import numpy as np
 from classes.settings import (APP_NAME, SCREEN_WIDTH, SCREEN_HEIGHT, BIGGEST_SCALE, ARROW_CURSOR,
-    CURSOR_SETTING, MAXIMIZE_WINDOW, RESTORE_WINDOW, SHIFT_KEY, ALT_KEY, F4_KEY)
+    CURSOR_SETTING, MAXIMIZE_WINDOW, RESTORE_WINDOW, SHIFT_KEY, ALT_KEY, F4_KEY, APP_ID,
+    CARD, HIDE_WINDOW, START_FULL_SCREEN)
 
 class WindowFrame:
-    """The window itself: its size, full screen, cursor and special keys."""
+    """The window itself: its size, cursor and special keys."""
 
     TITLE = APP_NAME
 
     def __init__(self):
-        self.is_full_screen = False
         self.user32 = ctypes.windll.user32
         self.user32.SetProcessDPIAware()  # stops Windows from blurring the window
+        # our own name on the taskbar, so it shows our logo and not Python's
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
         screen_width = self.user32.GetSystemMetrics(0)
         screen_height = self.user32.GetSystemMetrics(1)
         # the biggest size that still fits on your screen, used when not maximized
@@ -23,9 +26,12 @@ class WindowFrame:
         cv2.namedWindow(self.TITLE, cv2.WINDOW_NORMAL | cv2.WINDOW_FREERATIO | cv2.WINDOW_GUI_NORMAL)
         cv2.resizeWindow(self.TITLE, width, height)
         cv2.moveWindow(self.TITLE, (screen_width - width) // 2, (screen_height - height) // 2)
+        # show one empty picture first, so Windows finishes making the window
+        cv2.imshow(self.TITLE, np.full((height, width, 3), CARD, np.uint8))
+        cv2.waitKey(1)
         self.outer_window = self.find_window()
         self.hide_mouse_cursor()
-        self.show(MAXIMIZE_WINDOW)
+        self.is_full_screen = False
 
     def find_window(self):
         handle_type = ctypes.c_void_p  # Windows calls its ID numbers "handles"
@@ -50,14 +56,24 @@ class WindowFrame:
         self.user32.ShowWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
         self.user32.ShowWindow(self.outer_window, how)
 
-    def toggle_full_screen(self):
-        self.is_full_screen = not self.is_full_screen
-        if self.is_full_screen:
-            self.show(RESTORE_WINDOW)  # leave "maximized" first
+    def hide(self):
+        self.show(HIDE_WINDOW)
+
+    def open_window(self):
+        """Show the window again. The taskbar then reads our new logo."""
+        self.set_full_screen(START_FULL_SCREEN)
+
+    def set_full_screen(self, wanted):
+        self.is_full_screen = wanted
+        if wanted:
+            self.show(RESTORE_WINDOW)  # leave "hidden" or "maximized" first
             cv2.setWindowProperty(self.TITLE, cv2.WND_PROP_FULLSCREEN, cv2.WINDOW_FULLSCREEN)
         else:
             cv2.setWindowProperty(self.TITLE, cv2.WND_PROP_FULLSCREEN, cv2.WINDOW_NORMAL)
             self.show(MAXIMIZE_WINDOW)
+
+    def toggle_full_screen(self):
+        self.set_full_screen(not self.is_full_screen)
 
     def is_held(self, key):
         return bool(self.user32.GetAsyncKeyState(key) & 0x8000)

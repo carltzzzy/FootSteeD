@@ -21,7 +21,9 @@ class Window:
         self.clicked_button = None
         self.frame = WindowFrame()
         logo = Logo()
+        self.frame.hide()  # set the logo while hidden
         logo.use_as_icon(self.frame.TITLE)
+        self.frame.open_window()
         painter = Painter(self.frame.TITLE, self.frame.scale)
         self.buttons = ButtonMenu(painter)
         self.menu_screens = MenuScreens(painter, logo, self.buttons, self.frame)
