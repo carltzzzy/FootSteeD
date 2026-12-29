@@ -2,12 +2,13 @@ import time
 import cv2
 import mediapipe as mp
 from mediapipe.tasks.python import BaseOptions, vision
+from classes.camera.face_matcher import FaceMatcher, SAME_FACE_SCORE
 from classes.camera.person import Person
+from classes.camera.pet_filter import PetFilter
 
 MINIMUM_SCORE = 0.5  # how sure the AI must be (0 to 1)
-MINIMUM_PET_SCORE = 0.6  # pets must be surer, to avoid false pets
-SAME_BODY_OVERLAP = 0.7  # a pet box this much inside a person box is that person
 SECONDS_BEFORE_PROFILE = 1
+SECONDS_BETWEEN_FACE_CHECKS = 0.2  # also how often the profile picture moves
 SAME_LOOK_SCORE = 0.7  # 1 means the colors are exactly alike
 
 class PersonDetector:
@@ -18,9 +19,12 @@ class PersonDetector:
             base_options=BaseOptions(model_asset_path="tflite/efficientdet_lite0.tflite"),
             category_allowlist=["person", "cat", "dog"], score_threshold=MINIMUM_SCORE)
         self.object_model = vision.ObjectDetector.create_from_options(options)
+        self.face_matcher = FaceMatcher()
+        self.pet_filter = PetFilter()
         self.people_in_view = []
         self.profiles = []  # newest first
         self.total_count = 0
+        self.last_number = 0
 
     def find_people(self, frame):
         rgb_frame = frame[:, :, ::-1].copy()  # OpenCV is blue-first, the AI wants red-first
@@ -28,7 +32,7 @@ class PersonDetector:
         self.forget_missing_people()  # anyone gone for 2 seconds
         visible_people = []
         detections = self.object_model.detect(picture).detections
-        for detection in self.remove_false_pets(detections):
+        for detection in self.pet_filter.remove_false_pets(detections):
             kind = detection.categories[0].category_name.title()
             box = detection.bounding_box
             person = self.find_same_person(box, visible_people)
@@ -40,37 +44,24 @@ class PersonDetector:
                 if kind == "Person":  # it was mistaken for a pet before
                     person.kind = kind
             visible_people.append(person)
-            person.take_picture(frame)  # this makes the profile a live video
         for person in visible_people:
-            if person.number is None and time.time() - person.first_seen >= SECONDS_BEFORE_PROFILE:
-                self.add_profile(person, visible_people)
+            self.check_profile(person, frame, visible_people)
         return visible_people
 
-    def remove_false_pets(self, detections):
-        """Return the people first, then only the pets that are real."""
-        people = []
-        pets = []
-        for detection in detections:
-            if detection.categories[0].category_name == "person":
-                people.append(detection)
-            elif detection.categories[0].score >= MINIMUM_PET_SCORE:
-                pets.append(detection)
-        real_pets = []
-        for pet in pets:
-            if not self.is_on_a_person(pet.bounding_box, people):
-                real_pets.append(pet)
-        return people + real_pets
-
-    def is_on_a_person(self, pet_box, people):
-        for person in people:
-            box = person.bounding_box
-            right = min(pet_box.origin_x + pet_box.width, box.origin_x + box.width)
-            bottom = min(pet_box.origin_y + pet_box.height, box.origin_y + box.height)
-            shared_width = max(0, right - max(pet_box.origin_x, box.origin_x))
-            shared_height = max(0, bottom - max(pet_box.origin_y, box.origin_y))
-            if shared_width * shared_height > SAME_BODY_OVERLAP * pet_box.width * pet_box.height:
-                return True
-        return False
+    def check_profile(self, person, frame, visible_people):
+        """People get a profile only after their face is seen. Pets need no face."""
+        now = time.time()
+        if person.kind != "Person":
+            person.take_picture(frame)
+        elif now - person.last_face_check >= SECONDS_BETWEEN_FACE_CHECKS:
+            person.last_face_check = now
+            face = self.face_matcher.read_face(frame, person.box)
+            if face is not None:  # so the picture is never an empty room
+                person.remember_face(face)
+                person.take_picture(frame)
+        has_picture = person.kind != "Person" or len(person.faces) > 0
+        if person.number is None and has_picture and now - person.first_seen >= SECONDS_BEFORE_PROFILE:
+            self.add_profile(person, visible_people)
 
     def find_same_person(self, box, already_matched):
         """Return the known person closest to this box, or None if new."""
@@ -94,25 +85,48 @@ class PersonDetector:
         person.look = person.get_look()
         old_profile = self.find_old_profile(person, visible_people)
         if old_profile is None:  # someone new
-            self.total_count += 1
-            person.number = self.total_count
-        else:  # someone who came back keeps the same number
-            person.number = old_profile.number
-            person.arrival_time = old_profile.arrival_time
-            person.first_seen -= old_profile.last_seen - old_profile.first_seen
-            self.profiles.remove(old_profile)
-            if old_profile in self.people_in_view:
-                self.people_in_view.remove(old_profile)
+            self.last_number += 1
+            person.number = self.last_number
+            self.profiles.insert(0, person)
+        else:
+            self.continue_profile(person, old_profile)
+        self.total_count = len(self.profiles)
+
+    def continue_profile(self, person, old_profile):
+        """Someone who came back keeps the same number."""
+        person.number = old_profile.number
+        person.arrival_time = old_profile.arrival_time
+        person.first_seen -= old_profile.last_seen - old_profile.first_seen
+        person.faces = (old_profile.faces + person.faces)[-person.FACES_KEPT:]
+        if person in self.profiles:
+            self.profiles.remove(person)
+        self.profiles.remove(old_profile)
+        if old_profile in self.people_in_view:
+            self.people_in_view.remove(old_profile)
         self.profiles.insert(0, person)
+        self.total_count = len(self.profiles)
 
     def find_old_profile(self, person, visible_people):
-        """Return the saved profile that looks most like this person, or None."""
+        """Return the saved profile of this same person or pet, or None."""
         best_profile = None
-        best_score = SAME_LOOK_SCORE
+        best_score = 0.0
         for profile in self.profiles:
-            if profile.kind == person.kind and profile not in visible_people:
+            if profile.kind != person.kind or profile in visible_people:
+                continue
+            if person.kind == "Person":  # people are matched by face only
+                score = self.compare_faces(person, profile)
+                is_same = score >= SAME_FACE_SCORE
+            else:  # pets are matched by their colors
                 score = cv2.compareHist(profile.look, person.look, cv2.HISTCMP_CORREL)
-                if score >= best_score:
-                    best_profile = profile
-                    best_score = score
+                is_same = score >= SAME_LOOK_SCORE
+            if is_same and score > best_score:
+                best_profile = profile
+                best_score = score
         return best_profile
+
+    def compare_faces(self, person, profile):
+        best_score = -1.0
+        for new_face in person.faces:
+            for old_face in profile.faces:
+                best_score = max(best_score, self.face_matcher.compare(new_face, old_face))
+        return best_score
