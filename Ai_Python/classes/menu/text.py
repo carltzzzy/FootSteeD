@@ -3,21 +3,27 @@ import time
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
-from classes.settings import (WHITE, TOP_COLOR, BOTTOM_COLOR, NORMAL_FONT, SCREEN_WIDTH, SCREEN_HEIGHT,
-    SCREEN_MIDDLE)
+from classes.menu.hint_cloud import HintCloud
+from classes.menu.weather import Sky
+from classes.settings import (WHITE, DARK, SAND_COLOR, DUNES,
+    SAND_GRAINS, NORMAL_FONT, SCREEN_WIDTH, SCREEN_HEIGHT, SCREEN_MIDDLE,
+    BIGGEST_SCALE, SMALLEST_SCALE, CARD)
 
 class Painter:
     """Draws boxes and words, then shows the picture at full window size."""
 
     def __init__(self, title, scale):
         self.title = title
+        self.scale = scale  # how much bigger we draw than the design
+        self.window_width = int(SCREEN_WIDTH * scale)  # the window's size now
+        self.window_height = int(SCREEN_HEIGHT * scale)
         self.fonts = {}  # fonts that are already loaded
         self.waiting_texts = []  # words to write on the next picture
-        self.background = self.create_background()
-
-    def create_background(self):
-        colors = np.linspace(TOP_COLOR, BOTTOM_COLOR, SCREEN_HEIGHT).astype(np.uint8)
-        return np.repeat(colors[:, np.newaxis, :], SCREEN_WIDTH, axis=1)
+        self.sky = Sky()
+        self.hint_cloud = HintCloud(self)
+        self.dunes, self.dune_shape = self.create_dunes()
+        self.night_dunes = cv2.convertScaleAbs(self.dunes, alpha=0.55)  # darker
+        self.cloud = None  # (words, x, y) while a hint cloud is showing
 
     def create_dunes(self):
         """Paint the dunes once, from far to near, and remember their shape."""
@@ -35,7 +41,28 @@ class Painter:
 
     def new_screen(self):
         self.waiting_texts = []
-        return self.background.copy()
+        self.waiting_pictures = []
+        self.cloud = None
+        screen = self.sky.paint()
+        dunes = self.dunes if self.sky.report.is_day else self.night_dunes
+        cv2.copyTo(dunes, self.dune_shape, screen)  # the dunes cover the sun
+        wind = time.time() * 90  # how far the sand has blown
+        for grain in range(SAND_GRAINS):
+            x = int(grain * 173 + wind * (1 + grain % 3 / 2)) % SCREEN_WIDTH
+            y = 250 + grain * 97 % 350 + int(6 * math.sin(time.time() * 2 + grain))
+            cv2.circle(screen, (x, y), 1 + grain % 2, SAND_COLOR, -1)
+        self.sky.paint_rain(screen)
+        return screen
+
+    def draw_weather(self, x, y, anchor):
+        self.draw_text(self.sky.report.get_label(), x, y, 15, anchor=anchor, edge=2)
+
+    def draw_picture(self, picture, left, top, width, height):
+        """Remember a photo, so show() can place it without losing sharpness."""
+        self.waiting_pictures.append((picture, left, top, width, height))
+
+    def scaled(self, number):
+        return int(number * self.scale)
 
     def draw_box(self, screen, left, top, width, height, color):
         """Draw a filled rectangle with round corners."""
@@ -57,6 +84,10 @@ class Painter:
 
     def draw_centered(self, words, bottom, size, color=WHITE):
         self.draw_text(words, SCREEN_MIDDLE, bottom, size, color, anchor="ms")
+
+    def draw_cloud(self, words, x, y):
+        """Remember the cloud. show() paints it on top of everything."""
+        self.cloud = (words, x, y)
 
     def load_font(self, font, size):
         if (font, size) not in self.fonts:
@@ -85,8 +116,21 @@ class Painter:
                                   cv2.BORDER_CONSTANT, value=CARD)
 
     def show(self, screen):
-        picture = Image.fromarray(screen)  # Pillow can write with smooth fonts
+        self.read_window_size()
+        self.scale = min(max(self.find_fit(), SMALLEST_SCALE), BIGGEST_SCALE)
+        window_size = (self.scaled(screen.shape[1]), self.scaled(screen.shape[0]))
+        big_screen = cv2.resize(screen, window_size)
+        for photo, left, top, width, height in self.waiting_pictures:
+            size = (self.scaled(width), self.scaled(height))
+            x, y = self.scaled(left), self.scaled(top)
+            big_screen[y:y + size[1], x:x + size[0]] = cv2.resize(photo, size, interpolation=cv2.INTER_AREA)
+        picture = Image.fromarray(big_screen)  # Pillow can write with smooth fonts
         pen = ImageDraw.Draw(picture)
-        for words, x, y, size, color, font, anchor in self.waiting_texts:
-            pen.text((x, y), words, font=self.load_font(font, size), fill=color, anchor=anchor)
-        cv2.imshow(self.title, np.asarray(picture))
+        for words, x, y, size, color, font, anchor, edge in self.waiting_texts:
+            pen.text((self.scaled(x), self.scaled(y)), words,
+                     font=self.load_font(font, self.scaled(size)), fill=color, anchor=anchor,
+                     stroke_width=self.scaled(edge), stroke_fill=DARK)
+        finished_screen = np.array(picture)
+        if self.cloud is not None:
+            self.hint_cloud.paint(finished_screen, *self.cloud)
+        cv2.imshow(self.title, self.fill_window(finished_screen))

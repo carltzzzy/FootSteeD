@@ -1,6 +1,11 @@
 import threading
 import time
 from classes.camera.camera import Camera
+from classes.camera.person_detector import PersonDetector
+from classes.camera.profile_saver import ProfileSaver
+from classes.menu.window import Window
+from classes.settings import (SECONDS_BETWEEN_AI_CHECKS, SECONDS_BETWEEN_SOUND_CHECKS,
+    STARTING_TRIGGER, LOWEST_TRIGGER, HIGHEST_TRIGGER, TRIGGER_STEP)
 from classes.sound.detector import FootstepDetector
 from classes.sound.microphone import Microphone
 from classes.sound.speaker import Speaker
