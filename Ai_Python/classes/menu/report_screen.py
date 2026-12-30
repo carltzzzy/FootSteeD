@@ -16,7 +16,11 @@ class ReportScreen:
             self.painter.draw_box(screen, left, 120, 155, 90, CARD)
             self.painter.draw_text(str(number), left + 77, 165, 32, ACCENT, anchor="ms")
             self.painter.draw_text(name, left + 77, 196, 15, GRAY, anchor="ms")
-        self.painter.draw_centered(report.saved_message, 229, 16)
+        left_count = report.count_direction(profiles, "Went left")
+        right_count = report.count_direction(profiles, "Went right")
+        direction_words = f"Went left: {left_count}        Went right: {right_count}"
+        self.painter.draw_centered(direction_words, 229, 16)
+        self.painter.draw_centered(report.saved_message, 585, 14)
         self.draw_bars(screen, report.seconds)
         self.buttons.draw(screen)
         self.buttons.draw_hint()

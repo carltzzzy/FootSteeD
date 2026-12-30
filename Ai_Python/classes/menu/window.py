@@ -8,9 +8,11 @@ from classes.menu.report_screen import ReportScreen
 from classes.menu.text import Painter
 from classes.menu.window_frame import WindowFrame
 
-# special key numbers: (Windows, Linux)
-LEFT_KEYS, UP_KEYS = [2424832, 65361], [2490368, 65362]
-RIGHT_KEYS, DOWN_KEYS = [2555904, 65363], [2621440, 65364]
+# key numbers: arrow keys (Windows, Linux), then the < and > keys
+LEFT_KEYS = [2424832, 65361, ord("<"), ord(",")]
+RIGHT_KEYS = [2555904, 65363, ord(">"), ord(".")]
+UP_KEYS = [2490368, 65362]
+DOWN_KEYS = [2621440, 65364]
 F11_KEYS = [7995392, 65480]
 ENTER_KEY = 13
 
@@ -107,20 +109,31 @@ class Window:
             self.speaker.play_click()
 
     def control_menu(self, key_code):
-        in_game = self.buttons.scene == "game"  # there, up and down scroll the profiles
+        if key_code == ENTER_KEY:
+            self.press_button()
+        elif self.buttons.is_side_by_side():
+            self.control_row(key_code)
+        else:
+            self.control_column(key_code)
+
+    def control_row(self, key_code):
+        """Buttons beside each other: switch with < and >."""
         if key_code in LEFT_KEYS:
             self.select_button(-1)
         elif key_code in RIGHT_KEYS:
             self.select_button(1)
-        elif key_code in UP_KEYS:
-            if in_game:
-                self.camera_screen.profile_panel.scroll(-1)
-            else:
-                self.select_button(-1)
+        elif self.buttons.scene == "game":  # up and down scroll the profiles
+            self.scroll_profiles(key_code)
+
+    def control_column(self, key_code):
+        """Buttons on top of each other: switch with up and down."""
+        if key_code in UP_KEYS or key_code in LEFT_KEYS:
+            self.select_button(-1)
+        elif key_code in DOWN_KEYS or key_code in RIGHT_KEYS:
+            self.select_button(1)
+
+    def scroll_profiles(self, key_code):
+        if key_code in UP_KEYS:
+            self.camera_screen.profile_panel.scroll(-1)
         elif key_code in DOWN_KEYS:
-            if in_game:
-                self.camera_screen.profile_panel.scroll(1)
-            else:
-                self.select_button(1)
-        elif key_code == ENTER_KEY:
-            self.press_button()
+            self.camera_screen.profile_panel.scroll(1)

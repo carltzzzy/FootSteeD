@@ -15,6 +15,8 @@ class Button:
 class ButtonMenu:
     """The buttons of each screen, and which one is highlighted."""
 
+    SIDE_BY_SIDE_SCREENS = ["report", "game"]  # their buttons are in a row
+
     def __init__(self, painter):
         self.painter = painter
         left = SCREEN_MIDDLE - 130
@@ -36,6 +38,9 @@ class ButtonMenu:
         self.selected_index = 0
         self.last_input_time = time.time()
 
+    def is_side_by_side(self):
+        return self.scene in self.SIDE_BY_SIDE_SCREENS
+
     def move(self, step):
         button_count = len(self.panels[self.scene])
         # after the last button comes the first one again
@@ -56,6 +61,15 @@ class ButtonMenu:
             middle_y = button.top + button.height // 2
             self.painter.draw_text(button.name.title(), middle_x, middle_y, 20, text_color,
                                    font=BOLD_FONT, anchor="mm")
+            if index == self.selected_index and self.is_side_by_side():
+                self.draw_side_arrows(button, middle_y, text_color)
+
+    def draw_side_arrows(self, button, middle_y, color):
+        """Show < and > so you know which keys switch the buttons."""
+        left_x = button.left + 12
+        right_x = button.left + button.width - 12
+        self.painter.draw_text("<", left_x, middle_y, 20, color, font=BOLD_FONT, anchor="mm")
+        self.painter.draw_text(">", right_x, middle_y, 20, color, font=BOLD_FONT, anchor="mm")
 
     def draw_hint(self):
         """While you are idle, a cloud appears now and then to show the controls."""
@@ -64,9 +78,12 @@ class ButtonMenu:
             return  # you pressed a key not long ago
         if idle_seconds % HINT_EVERY_SECONDS > HINT_STAYS_SECONDS:
             return  # the cloud rests until the next turn
-        if self.scene != "game":
-            words = "Arrows = Choose    Enter = Press    F11 = Full screen"
+        if self.scene == "game":
+            words = "< and > = Choose    Up/Down = Profiles    Enter = Press"
+            self.painter.draw_cloud(words, VIDEO_LEFT + VIDEO_WIDTH // 2, 470)
+        elif self.scene == "report":
+            words = "< and > = Choose    Enter = Press    F11 = Full screen"
             self.painter.draw_cloud(words, 900, 80)
         else:
-            words = "Left/Right = Choose    Up/Down = Profiles    Enter = Press"
-            self.painter.draw_cloud(words, VIDEO_LEFT + VIDEO_WIDTH // 2, 470)
+            words = "Up/Down = Choose    Enter = Press    F11 = Full screen"
+            self.painter.draw_cloud(words, 900, 80)

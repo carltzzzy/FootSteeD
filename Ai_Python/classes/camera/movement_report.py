@@ -33,6 +33,14 @@ class MovementReport:
                 people_count += 1
         return people_count
 
+    def count_direction(self, profiles, direction):
+        """How many went this way: "Went left" or "Went right"."""
+        direction_count = 0
+        for profile in profiles:
+            if profile.direction == direction:
+                direction_count += 1
+        return direction_count
+
     def get_totals(self, profiles, alert_count):
         """The four numbers of the report, each with its name."""
         people_count = self.count_people(profiles)
@@ -52,6 +60,8 @@ class MovementReport:
                 writer = csv.writer(report_file)
                 for name, number in self.get_totals(profiles, alert_count):
                     writer.writerow([name, number])
+                for direction in ["Went left", "Went right"]:
+                    writer.writerow([direction, self.count_direction(profiles, direction)])
                 for movement, spent_seconds in self.seconds.items():
                     writer.writerow([movement.title() + " seconds", int(spent_seconds)])
         except OSError:

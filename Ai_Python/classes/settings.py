@@ -19,9 +19,9 @@ HIDE_WINDOW = 0  # Windows ID number for "hide the window"
 START_FULL_SCREEN = True  # False = start with the title bar and taskbar
 SECONDS_BETWEEN_AI_CHECKS = 0.1  # leaves the processor time to draw
 NORMAL_FONT, BOLD_FONT = "trebuc.ttf", "trebucbd.ttf"  # Trebuchet, a Windows font
-# the place for the real weather (Manila is 14.60, 120.98 and Davao is 7.07, 125.61)
-WEATHER_CITY = "Cebu City"
-WEATHER_LATITUDE, WEATHER_LONGITUDE = 10.32, 123.89
+# the place for the real weather (change these 3 to use another city)
+WEATHER_CITY = "Tagum City"
+WEATHER_LATITUDE, WEATHER_LONGITUDE = 7.45, 125.81
 HINT_EVERY_SECONDS = 30  # while you are idle, the cloud comes back this often
 HINT_STAYS_SECONDS = 6  # how long the cloud stays each time
 SCREEN_WIDTH, SCREEN_HEIGHT = 1180, 664  # the shape of a full screen (16 by 9)
