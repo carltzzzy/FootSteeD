@@ -24,8 +24,12 @@ class PetFilter:
             box = person.bounding_box
             right = min(pet_box.origin_x + pet_box.width, box.origin_x + box.width)
             bottom = min(pet_box.origin_y + pet_box.height, box.origin_y + box.height)
-            shared_width = max(0, right - max(pet_box.origin_x, box.origin_x))
-            shared_height = max(0, bottom - max(pet_box.origin_y, box.origin_y))
-            if shared_width * shared_height > SAME_BODY_OVERLAP * pet_box.width * pet_box.height:
+            left = max(pet_box.origin_x, box.origin_x)
+            top = max(pet_box.origin_y, box.origin_y)
+            shared_width = max(0, right - left)
+            shared_height = max(0, bottom - top)
+            shared_area = shared_width * shared_height
+            pet_area = pet_box.width * pet_box.height
+            if shared_area > SAME_BODY_OVERLAP * pet_area:
                 return True
         return False

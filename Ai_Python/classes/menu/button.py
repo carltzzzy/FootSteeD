@@ -6,8 +6,11 @@ class Button:
     """A rectangle with a name. You choose it with the arrows and press Enter."""
 
     def __init__(self, name, left, top, width=260, height=54):
-        self.name, self.left, self.top = name, left, top
-        self.width, self.height = width, height
+        self.name = name
+        self.left = left
+        self.top = top
+        self.width = width
+        self.height = height
 
 class ButtonMenu:
     """The buttons of each screen, and which one is highlighted."""
@@ -17,9 +20,12 @@ class ButtonMenu:
         left = SCREEN_MIDDLE - 130
         self.panels = {
             "title": [Button("START", left, 252), Button("OPTIONS", left, 320),
-                      Button("QUIT", left, 388)],
+                      Button("REPORT", left, 388), Button("QUIT", left, 456)],
             "options": [Button("LESS", left, 330), Button("MORE", left, 398),
-                        Button("MUSIC", left, 466), Button("BACK", left, 534)],
+                        Button("MUSIC", left, 466), Button("GUARD", left, 534),
+                        Button("BACK", left, 602)],
+            "report": [Button("SAVE REPORT", SCREEN_MIDDLE - 270, 590),
+                       Button("BACK", SCREEN_MIDDLE + 10, 590)],
             "game": [Button("SCAN", 370, 16, width=95, height=40),
                      Button("SAVE", 475, 16, width=95, height=40),
                      Button("MENU", 580, 16, width=95, height=40)]}
@@ -31,16 +37,20 @@ class ButtonMenu:
         self.last_input_time = time.time()
 
     def move(self, step):
-        self.selected_index = (self.selected_index + step) % len(self.panels[self.scene])
+        button_count = len(self.panels[self.scene])
+        # after the last button comes the first one again
+        self.selected_index = (self.selected_index + step) % button_count
 
     def get_selected_name(self):
         return self.panels[self.scene][self.selected_index].name
 
     def draw(self, screen):
         for index, button in enumerate(self.panels[self.scene]):
-            box_color, text_color = CARD_LIGHT, WHITE
+            box_color = CARD_LIGHT
+            text_color = WHITE
             if index == self.selected_index:  # highlighted
-                box_color, text_color = ACCENT, DARK
+                box_color = ACCENT
+                text_color = DARK
             self.painter.draw_box(screen, button.left, button.top, button.width, button.height, box_color)
             middle_x = button.left + button.width // 2
             middle_y = button.top + button.height // 2
@@ -50,8 +60,10 @@ class ButtonMenu:
     def draw_hint(self):
         """While you are idle, a cloud appears now and then to show the controls."""
         idle_seconds = time.time() - self.last_input_time
-        if idle_seconds < HINT_EVERY_SECONDS or idle_seconds % HINT_EVERY_SECONDS > HINT_STAYS_SECONDS:
-            return
+        if idle_seconds < HINT_EVERY_SECONDS:
+            return  # you pressed a key not long ago
+        if idle_seconds % HINT_EVERY_SECONDS > HINT_STAYS_SECONDS:
+            return  # the cloud rests until the next turn
         if self.scene != "game":
             words = "Arrows = Choose    Enter = Press    F11 = Full screen"
             self.painter.draw_cloud(words, 900, 80)

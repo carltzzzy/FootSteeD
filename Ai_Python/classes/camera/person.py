@@ -24,6 +24,7 @@ class Person:
         self.recent_positions = []  # (time, center, height) from the last second
         self.movement = "STILL"
         self.direction = "Stayed"
+        self.was_alerted = False  # did the guard already ring for this one?
 
     def get_center(self, box):
         return box.origin_x + box.width / 2
@@ -59,7 +60,9 @@ class Person:
 
     def get_look(self):
         """Count the colors in the middle of the picture (less background)."""
-        middle = self.picture[:, self.PICTURE_WIDTH // 4:self.PICTURE_WIDTH * 3 // 4]
+        left = self.PICTURE_WIDTH // 4
+        right = self.PICTURE_WIDTH * 3 // 4
+        middle = self.picture[:, left:right]
         hsv_picture = cv2.cvtColor(middle, cv2.COLOR_BGR2HSV)
         color_count = cv2.calcHist([hsv_picture], [0, 1, 2], None, [8, 4, 4],
                                    [0, 180, 0, 256, 0, 256])
@@ -75,8 +78,10 @@ class Person:
         seconds = now - old_time
         if seconds < 0.4:  # not enough to measure yet
             return "STILL"
-        sideways = abs(center - old_center) / self.box.height
-        near_or_far = abs(self.box.height - old_height) / self.box.height * 2
+        sideways_pixels = abs(center - old_center)
+        sideways = sideways_pixels / self.box.height
+        height_change = abs(self.box.height - old_height)
+        near_or_far = height_change / self.box.height * 2
         speed = (sideways + near_or_far) / seconds  # body heights per second
         return self.name_speed(speed)
 

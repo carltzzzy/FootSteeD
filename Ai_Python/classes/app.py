@@ -1,41 +1,42 @@
 import threading
 import time
-from classes.camera.camera import Camera
+from classes.button_actions import ButtonActions
+from classes.camera.guard import Guard
+from classes.camera.movement_report import MovementReport
 from classes.camera.person_detector import PersonDetector
 from classes.camera.profile_saver import ProfileSaver
 from classes.menu.window import Window
-from classes.settings import (SECONDS_BETWEEN_AI_CHECKS, SECONDS_BETWEEN_SOUND_CHECKS,
-    STARTING_TRIGGER, LOWEST_TRIGGER, HIGHEST_TRIGGER, TRIGGER_STEP)
-from classes.sound.detector import FootstepDetector
-from classes.sound.microphone import Microphone
+from classes.settings import SECONDS_BETWEEN_AI_CHECKS, SECONDS_BETWEEN_SOUND_CHECKS
+from classes.sound.detector import FootstepDetector, Sensitivity, HIGHEST_LEVEL
 from classes.sound.speaker import Speaker
 
-HIGHEST_LEVEL = (HIGHEST_TRIGGER - LOWEST_TRIGGER) // TRIGGER_STEP + 1
-
 class FootstepApp:
-    """Switches between the menu screens and the camera screen."""
+    """The boss of the app. It tells the other classes what to do."""
 
     def __init__(self):
         self.speaker = Speaker()
         self.window = Window(self.speaker)
         self.profile_saver = ProfileSaver()
+        self.guard = Guard()
+        self.report = MovementReport()
+        self.sensitivity = Sensitivity()
+        self.actions = ButtonActions(self)  # what each button does
         self.person_detector = None  # made on the loading screen
-        self.footstep_detector = None
-        self.camera = None
-        self.microphone = None
-        self.scene = "title"
-        self.trigger_percent = STARTING_TRIGGER
-        self.sound_score = 0.0
+        self.footstep_detector = None  # made on the loading screen
+        self.camera = None  # turned on when you press START
+        self.microphone = None  # turned on when you press START
+        self.scene = "title"  # the screen you are on now
+        self.sound_score = 0.0  # how much the sound is like footsteps
         self.last_sound_check = 0.0
         self.is_running = True
-        self.newest_frame = None  # shared with the AI
-        self.people = []  # the newest answer from the AI
+        self.newest_frame = None  # the latest camera picture
+        self.people = []  # who the camera sees now
 
     def load_files(self):
         """Show the loading screen while the AI files are loaded."""
         self.speaker.play_whoosh()
         if not self.window.animate_loading("Starting...", 0, 15):
-            return False
+            return False  # you closed the window
         self.speaker.play_beeps()
         if not self.window.animate_loading("Loading efficientdet_lite0.tflite", 15, 55):
             return False
@@ -48,22 +49,23 @@ class FootstepApp:
         return self.window.animate_loading("Ready!", 90, 100)
 
     def run(self):
-        self.is_running = self.load_files()  # False if you closed the window
-        ai_thread = threading.Thread(target=self.run_ai)  # the AI works beside the screen
+        self.is_running = self.load_files()
+        # a "thread" lets the AI work while the screen keeps moving
+        ai_thread = threading.Thread(target=self.run_ai)
         ai_thread.start()
         try:
             while self.is_running:
                 self.draw()
-                self.update()
+                self.check_buttons()
                 if not self.window.is_open():  # you clicked the X button
                     self.is_running = False
-        finally:
-            self.is_running = False  # tells the AI to stop, even after an error
-            ai_thread.join()
+        finally:  # this part runs even if there is an error
+            self.is_running = False  # tells the AI to stop
+            ai_thread.join()  # wait for the AI to finish
             self.speaker.close()
 
     def run_ai(self):
-        """Look and listen again and again, without making the screen wait."""
+        """Look and listen again and again."""
         checked_frame = None
         while self.is_running:
             frame = self.newest_frame
@@ -72,38 +74,34 @@ class FootstepApp:
                 continue
             checked_frame = frame
             started = time.time()
-            self.people = self.person_detector.find_people(frame)
-            if time.time() - self.last_sound_check > SECONDS_BETWEEN_SOUND_CHECKS:
-                self.sound_score = self.footstep_detector.get_score(
-                    self.microphone.audio, self.microphone.SAMPLE_RATE)
-                self.last_sound_check = time.time()
-            time.sleep(max(0, SECONDS_BETWEEN_AI_CHECKS - (time.time() - started)))  # rest
+            self.look_for_people(frame)
+            self.listen_for_footsteps()
+            used_seconds = time.time() - started
+            rest_seconds = SECONDS_BETWEEN_AI_CHECKS - used_seconds
+            if rest_seconds > 0:
+                time.sleep(rest_seconds)
 
-    def update(self):  # reacts to the button you pressed
+    def look_for_people(self, frame):
+        self.people = self.person_detector.find_people(frame)
+        self.report.add(self.people)
+        if self.guard.check(frame, self.people):
+            self.speaker.play_alarm()
+            self.window.show_message("Someone is here!")
+
+    def listen_for_footsteps(self):
+        waited_seconds = time.time() - self.last_sound_check
+        if waited_seconds > SECONDS_BETWEEN_SOUND_CHECKS:
+            audio = self.microphone.audio
+            sample_rate = self.microphone.SAMPLE_RATE
+            self.sound_score = self.footstep_detector.get_score(audio, sample_rate)
+            self.last_sound_check = time.time()
+
+    def check_buttons(self):
+        """Read the keyboard, then do what the pressed button says."""
         self.window.read_keys()
         button_name = self.window.take_clicked_button()
-        if button_name == "START":
-            self.handle_start_clicked()
-        elif button_name == "OPTIONS":
-            self.change_scene("options")
-        elif button_name == "SAVE":
-            self.window.show_message(self.profile_saver.save(list(self.person_detector.profiles)))
-        elif button_name in ("BACK", "MENU"):
-            self.change_scene("title")
-        elif button_name == "MORE":
-            self.trigger_percent = max(LOWEST_TRIGGER, self.trigger_percent - TRIGGER_STEP)
-        elif button_name == "LESS":
-            self.trigger_percent = min(HIGHEST_TRIGGER, self.trigger_percent + TRIGGER_STEP)
-        elif button_name == "MUSIC":
-            self.speaker.toggle_music()
-        elif button_name == "QUIT":
-            self.is_running = False
-
-    def handle_start_clicked(self):
-        if self.camera is None:  # turn on camera and mic only when needed
-            self.camera = Camera()
-            self.microphone = Microphone()
-        self.change_scene("game")
+        if button_name is not None:
+            self.actions.press(button_name)
 
     def change_scene(self, new_scene):
         self.scene = new_scene
@@ -111,6 +109,7 @@ class FootstepApp:
         self.speaker.music_wanted = new_scene != "game"
         self.newest_frame = None  # the AI rests outside the camera screen
         self.people = []
+        self.report.saved_message = ""
         self.window.show_buttons(new_scene)
 
     def draw(self):
@@ -118,33 +117,29 @@ class FootstepApp:
             self.window.draw_title_screen()
         elif self.scene == "options":
             self.draw_options_screen()
+        elif self.scene == "report":
+            self.draw_report_screen()
         else:
             self.draw_game_screen()
 
     def draw_options_screen(self):
-        sensitivity_level = (HIGHEST_TRIGGER - self.trigger_percent) // TRIGGER_STEP + 1
+        sensitivity_level = self.sensitivity.get_level()
         music_on = not self.speaker.music_muted
-        self.window.draw_options_screen(sensitivity_level, HIGHEST_LEVEL, music_on)
+        self.window.draw_options_screen(sensitivity_level, HIGHEST_LEVEL,
+                                        music_on, self.guard.is_on)
+
+    def draw_report_screen(self):
+        profiles = self.person_detector.get_profiles()
+        self.window.draw_report_screen(self.report, profiles, self.guard.alert_count)
 
     def draw_game_screen(self):
         frame = self.camera.read_frame()
         if frame is None:  # no camera picture: go back to the menu
             self.change_scene("title")
             return
-        self.newest_frame = frame
-        people = self.people
-        movement = "NOBODY"  # stays this way when no one is in front
-        biggest_area = 0
-        for person in people:  # the sign follows the biggest one
-            area = person.box.width * person.box.height
-            if area > biggest_area:
-                biggest_area = area
-                movement = person.movement
-        is_moving = movement not in ("STILL", "NOBODY")
-        heard_footsteps = self.sound_score * 100 >= self.trigger_percent
-        cards = [("PEOPLE / PETS", str(len(people)), False),
-                 ("MOVEMENT", movement.title(), is_moving),
-                 (f"SOUND {self.sound_score:.0%}", "Footsteps" if heard_footsteps else "Quiet", heard_footsteps)]
-        self.window.draw_camera_screen(frame, people, cards, movement,
-                                       list(self.person_detector.profiles),
-                                       self.person_detector.total_count)
+        self.newest_frame = frame  # give the picture to the AI
+        profiles = self.person_detector.get_profiles()
+        total_count = len(profiles)
+        self.window.draw_camera_screen(frame, self.people, profiles, total_count,
+                                       self.sound_score, self.sensitivity.trigger_percent,
+                                       self.guard.is_on)

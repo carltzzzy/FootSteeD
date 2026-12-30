@@ -30,8 +30,7 @@ class Sky:
         now = time.time()
         kind, period = self.report.get_kind(), self.report.get_period()
         gray = kind in ("CLOUDY", "RAIN", "STORM")
-        self.across = {"MORNING": self.MORNING_PLACE, "AFTERNOON": self.AFTERNOON_PLACE,
-                       "NIGHT": self.NIGHT_PLACE}[period]
+        self.across = self.find_sun_place(period)
         if period == "NIGHT":
             screen = self.skies["NIGHT"].copy()
             self.draw_stars(screen, now)
@@ -41,9 +40,19 @@ class Sky:
         else:
             screen = self.skies[period].copy()
             self.draw_sun(screen, now)
+        cloud_color = (215, 225, 235)  # white clouds
+        if gray:
+            cloud_color = (105, 100, 100)  # rain clouds
         if kind != "CLEAR":
-            self.draw_clouds(screen, now, (105, 100, 100) if gray else (215, 225, 235))
+            self.draw_clouds(screen, now, cloud_color)
         return screen
+
+    def find_sun_place(self, period):
+        if period == "MORNING":
+            return self.MORNING_PLACE
+        if period == "AFTERNOON":
+            return self.AFTERNOON_PLACE
+        return self.NIGHT_PLACE
 
     def draw_sun(self, screen, now):
         height = int(self.MIDDLE_HEIGHT + 60 * math.sin(now * 0.3))  # up and down
@@ -66,8 +75,11 @@ class Sky:
 
     def draw_stars(self, screen, now):
         for star in range(60):
-            x, y = star * 197 % SCREEN_WIDTH, star * 89 % 330
-            size = 2 if math.sin(now * 2 + star) > 0.6 else 1  # twinkle
+            x = star * 197 % SCREEN_WIDTH
+            y = star * 89 % 330
+            size = 1
+            if math.sin(now * 2 + star) > 0.6:  # twinkle
+                size = 2
             cv2.circle(screen, (x, y), size, WHITE, -1, cv2.LINE_AA)
 
     def draw_clouds(self, screen, now, color):

@@ -56,15 +56,21 @@ class WeatherReport:
         return time.time() - self.answered_at < MINUTES_UNTIL_OLD * 60
 
     def get_kind(self):
-        return self.kind if self.is_fresh() else "CLEAR"
+        if self.is_fresh():
+            return self.kind
+        return "CLEAR"  # no news from the internet
 
     def get_period(self):
         """MORNING, AFTERNOON or NIGHT."""
         hour = datetime.now(PHILIPPINE_TIME).hour
-        is_day = self.is_day if self.is_fresh() else 6 <= hour < 18
+        is_day = 6 <= hour < 18  # guess from the clock
+        if self.is_fresh():
+            is_day = self.is_day  # the internet knows better
         if not is_day:
             return "NIGHT"
-        return "MORNING" if hour < 12 else "AFTERNOON"
+        if hour < 12:
+            return "MORNING"
+        return "AFTERNOON"
 
     def get_time_label(self):
         clock = datetime.now(PHILIPPINE_TIME).strftime("%I:%M %p").lstrip("0")
@@ -73,6 +79,9 @@ class WeatherReport:
     def get_weather_label(self):
         if not self.is_fresh():
             return "Weather offline"
-        words = {"CLEAR": "Sunny" if self.is_day else "Clear", "PARTLY": "Partly cloudy",
+        words = {"CLEAR": "Clear", "PARTLY": "Partly cloudy",
                  "CLOUDY": "Cloudy", "RAIN": "Rainy", "STORM": "Storm"}
-        return f"{WEATHER_CITY}  {self.temperature}°C  {words[self.kind]}"
+        word = words[self.kind]
+        if self.kind == "CLEAR" and self.is_day:
+            word = "Sunny"
+        return f"{WEATHER_CITY}  {self.temperature}°C  {word}"

@@ -4,6 +4,7 @@ from classes.menu.button import ButtonMenu
 from classes.menu.camera_screen import CameraScreen
 from classes.menu.logo import Logo
 from classes.menu.menu_screens import MenuScreens
+from classes.menu.report_screen import ReportScreen
 from classes.menu.text import Painter
 from classes.menu.window_frame import WindowFrame
 
@@ -28,6 +29,7 @@ class Window:
         self.buttons = ButtonMenu(painter)
         self.menu_screens = MenuScreens(painter, logo, self.buttons, self.frame)
         self.camera_screen = CameraScreen(painter, self.buttons)
+        self.report_screen = ReportScreen(painter, self.buttons)
 
     def is_open(self):
         return self.frame.is_open()
@@ -38,11 +40,16 @@ class Window:
     def draw_title_screen(self):
         self.menu_screens.draw_title_screen()
 
-    def draw_options_screen(self, sensitivity_level, highest_level, music_on):
-        self.menu_screens.draw_options_screen(sensitivity_level, highest_level, music_on)
+    def draw_options_screen(self, sensitivity_level, highest_level, music_on, guard_on):
+        self.menu_screens.draw_options_screen(sensitivity_level, highest_level, music_on, guard_on)
 
-    def draw_camera_screen(self, frame, people, cards, movement, profiles, total_count):
-        self.camera_screen.draw(frame, people, cards, movement, profiles, total_count)
+    def draw_report_screen(self, report, profiles, alert_count):
+        self.report_screen.draw(report, profiles, alert_count)
+
+    def draw_camera_screen(self, frame, people, profiles, total_count,
+                           sound_score, trigger_percent, guard_on):
+        self.camera_screen.draw(frame, people, profiles, total_count,
+                                sound_score, trigger_percent, guard_on)
 
     def show_buttons(self, scene):
         self.camera_screen.scanner.is_on = False
@@ -69,8 +76,10 @@ class Window:
         return button_name
 
     def read_keys(self):
-        wait = 1 if self.buttons.scene == "game" else 15  # the camera already sets the pace
-        key_code = cv2.waitKeyEx(wait)
+        wait_time = 15  # thousandths of a second
+        if self.buttons.scene == "game":
+            wait_time = 1  # the camera already slows it down
+        key_code = cv2.waitKeyEx(wait_time)
         if self.frame.is_alt_f4_pressed():
             self.clicked_button = "QUIT"
         if key_code == -1:  # nothing pressed

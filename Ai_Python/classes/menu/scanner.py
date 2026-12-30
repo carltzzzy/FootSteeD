@@ -11,17 +11,24 @@ class Scanner:
 
     def __init__(self):
         self.is_on = False
-        self.across, self.down = 0.5, 0.5  # start in the middle
+        self.across = 0.5  # 0 = left side, 1 = right side
+        self.down = 0.5  # 0 = top, 1 = bottom
 
     def move(self, steps_across, steps_down, boosted):
-        step = self.STEP * self.BOOST if boosted else self.STEP
+        step = self.STEP
+        if boosted:  # you are holding Shift
+            step = self.STEP * self.BOOST
         self.across = min(max(self.across + steps_across * step, 0), 1)
         self.down = min(max(self.down + steps_down * step, 0), 1)
 
     def find_person(self, x, y, people):
         for person in people:
             box = person.box
-            if box.origin_x <= x <= box.origin_x + box.width and box.origin_y <= y <= box.origin_y + box.height:
+            right = box.origin_x + box.width
+            bottom = box.origin_y + box.height
+            inside_sideways = box.origin_x <= x <= right
+            inside_up_down = box.origin_y <= y <= bottom
+            if inside_sideways and inside_up_down:
                 return person
         return None
 
@@ -30,10 +37,13 @@ class Scanner:
         x = int(self.across * (video.shape[1] - 1))
         y = int(self.down * (video.shape[0] - 1))
         person = self.find_person(x, y, people)
-        color, message = ACCENT, "Scanning..."
+        color = ACCENT
+        message = "Scanning..."
         if person is not None:  # the cursor is on somebody
             color = GREEN
-            number = f" #{person.number}" if person.number is not None else ""
+            number = ""
+            if person.number is not None:
+                number = f" #{person.number}"
             seconds_seen = int(person.last_seen - person.first_seen)
             message = f"{person.kind}{number}: {person.movement.title()}, {seconds_seen}s"
         radius = int(34 + 5 * math.sin(time.time() * 6))  # the ring pulses

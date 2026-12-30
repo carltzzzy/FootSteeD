@@ -18,7 +18,8 @@ class StickFigure:
 
     def draw(self, screen, movement, hip_x, hip_y):
         steps_per_second, leg_swing, lean, crouch = MOVEMENTS[movement]
-        swing = leg_swing * math.sin(time.time() * steps_per_second * math.pi)
+        wave = math.sin(time.time() * steps_per_second * math.pi)  # goes -1 to 1
+        swing = leg_swing * wave
         hip = (hip_x, hip_y + crouch)
         shoulder = self.point_from(hip, 180 - lean, 55)
         head = self.point_from(shoulder, 180 - lean, 22)
@@ -37,4 +38,6 @@ class StickFigure:
     def point_from(self, start, degrees, length):
         """Return the point found by going from start at an angle (0 = down)."""
         angle = math.radians(degrees)
-        return (int(start[0] + length * math.sin(angle)), int(start[1] + length * math.cos(angle)))
+        x = int(start[0] + length * math.sin(angle))
+        y = int(start[1] + length * math.cos(angle))
+        return (x, y)

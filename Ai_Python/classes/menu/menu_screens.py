@@ -15,7 +15,8 @@ class MenuScreens:
     def animate_loading(self, message, start_percent, end_percent):
         """Fill the loading bar. Returns False if you closed the app."""
         for step in range(36):
-            percent = start_percent + (end_percent - start_percent) * step // 35
+            distance = end_percent - start_percent
+            percent = start_percent + distance * step // 35
             screen = self.painter.new_screen()
             self.logo.draw(screen)
             self.painter.draw_centered(APP_NAME, 200, 44)
@@ -31,6 +32,11 @@ class MenuScreens:
                 return False
         return True
 
+    def on_or_off(self, is_on):
+        if is_on:
+            return "On"
+        return "Off"
+
     def draw_title_screen(self):
         screen = self.painter.new_screen()
         self.logo.draw(screen)
@@ -44,7 +50,7 @@ class MenuScreens:
         self.buttons.draw_hint()
         self.painter.show(screen)
 
-    def draw_options_screen(self, sensitivity_level, highest_level, music_on):
+    def draw_options_screen(self, sensitivity_level, highest_level, music_on, guard_on):
         screen = self.painter.new_screen()
         self.painter.draw_centered("Options", 130, 44)
         self.painter.draw_weather(20, 32, "ls")
@@ -52,10 +58,14 @@ class MenuScreens:
         self.painter.draw_box(screen, 390, 165, 400, 135, CARD)
         self.painter.draw_centered(f"Sound sensitivity: {sensitivity_level} of {highest_level}", 210, 22)
         for level in range(highest_level):  # one small bar for each level
-            color = ACCENT if level < sensitivity_level else CARD_LIGHT
+            color = CARD_LIGHT
+            if level < sensitivity_level:
+                color = ACCENT
             self.painter.draw_box(screen, 422 + level * 34, 232, 28, 14, color)
-        music_word = "On" if music_on else "Off"
-        self.painter.draw_centered(f"MORE hears softer steps.    Music: {music_word}", 280, 16, GRAY)
+        music_word = self.on_or_off(music_on)
+        guard_word = self.on_or_off(guard_on)
+        words = f"MORE hears softer steps.   Music: {music_word}   Guard: {guard_word}"
+        self.painter.draw_centered(words, 280, 16, GRAY)
         self.buttons.draw(screen)
         self.buttons.draw_hint()
         self.painter.show(screen)

@@ -18,14 +18,18 @@ class WindowFrame:
         screen_width = self.user32.GetSystemMetrics(0)
         screen_height = self.user32.GetSystemMetrics(1)
         # the biggest size that still fits on your screen, used when not maximized
-        scale = min(screen_width * 0.9 / SCREEN_WIDTH, screen_height * 0.8 / SCREEN_HEIGHT)
+        width_scale = screen_width * 0.9 / SCREEN_WIDTH
+        height_scale = screen_height * 0.8 / SCREEN_HEIGHT
+        scale = min(width_scale, height_scale)
         self.scale = min(scale, BIGGEST_SCALE)
         width = int(SCREEN_WIDTH * self.scale)
         height = int(SCREEN_HEIGHT * self.scale)
         # FREERATIO lets you drag the window into any shape
         cv2.namedWindow(self.TITLE, cv2.WINDOW_NORMAL | cv2.WINDOW_FREERATIO | cv2.WINDOW_GUI_NORMAL)
         cv2.resizeWindow(self.TITLE, width, height)
-        cv2.moveWindow(self.TITLE, (screen_width - width) // 2, (screen_height - height) // 2)
+        left = (screen_width - width) // 2
+        top = (screen_height - height) // 2
+        cv2.moveWindow(self.TITLE, left, top)
         # show one empty picture first, so Windows finishes making the window
         cv2.imshow(self.TITLE, np.full((height, width, 3), CARD, np.uint8))
         cv2.waitKey(1)

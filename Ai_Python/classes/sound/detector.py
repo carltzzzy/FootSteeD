@@ -2,6 +2,24 @@ import numpy as np
 from mediapipe.tasks.python import BaseOptions
 from mediapipe.tasks.python.audio import AudioClassifier, AudioClassifierOptions
 from mediapipe.tasks.python.components.containers import AudioData
+from classes.settings import STARTING_TRIGGER, LOWEST_TRIGGER, HIGHEST_TRIGGER, TRIGGER_STEP
+
+HIGHEST_LEVEL = (HIGHEST_TRIGGER - LOWEST_TRIGGER) // TRIGGER_STEP + 1
+
+class Sensitivity:
+    """How soft a footstep can be and still be heard."""
+
+    def __init__(self):
+        self.trigger_percent = STARTING_TRIGGER  # lower = hears softer steps
+
+    def hear_more(self):
+        self.trigger_percent = max(LOWEST_TRIGGER, self.trigger_percent - TRIGGER_STEP)
+
+    def hear_less(self):
+        self.trigger_percent = min(HIGHEST_TRIGGER, self.trigger_percent + TRIGGER_STEP)
+
+    def get_level(self):
+        return (HIGHEST_TRIGGER - self.trigger_percent) // TRIGGER_STEP + 1
 
 class FootstepDetector:
     """Sound AI: scores how much the sound is like footsteps."""

@@ -15,29 +15,47 @@ class CameraScreen:
         self.figure = StickFigure()
         self.scanner = Scanner()
         self.profile_panel = ProfilePanel(painter)
-        self.message, self.message_time = "", 0.0
+        self.message = ""
+        self.message_time = 0.0
         self.frames_per_second = 0.0
         self.last_frame_time = time.time()
 
     def show_message(self, words):
-        self.message, self.message_time = words, time.time()
+        self.message = words
+        self.message_time = time.time()
 
-    def draw(self, frame, people, cards, movement, profiles, total_count):
+    def find_movement(self, people):
+        """The sign follows the biggest person or pet."""
+        movement = "NOBODY"
+        biggest_area = 0
+        for person in people:
+            area = person.box.width * person.box.height
+            if area > biggest_area:
+                biggest_area = area
+                movement = person.movement
+        return movement
+
+    def make_cards(self, people, movement, sound_score, trigger_percent):
+        is_moving = movement != "STILL" and movement != "NOBODY"
+        heard_footsteps = sound_score * 100 >= trigger_percent
+        sound_word = "Quiet"
+        if heard_footsteps:
+            sound_word = "Footsteps"
+        sound_title = f"SOUND {sound_score:.0%}"
+        # each card is: (title, value, light it up?)
+        return [("PEOPLE / PETS", str(len(people)), False),
+                ("MOVEMENT", movement.title(), is_moving),
+                (sound_title, sound_word, heard_footsteps)]
+
+    def draw(self, frame, people, profiles, total_count, sound_score, trigger_percent, guard_on):
+        movement = self.find_movement(people)
         screen = self.painter.new_screen()
-        now = time.time()
-        speed = 1 / max(now - self.last_frame_time, 0.001)
-        self.frames_per_second = self.frames_per_second * 0.9 + speed * 0.1  # steady number
-        self.last_frame_time = now
-        self.painter.draw_box(screen, VIDEO_LEFT - 8, 14, 290, 44, CARD)
-        self.painter.draw_text(f"{self.frames_per_second:.0f} FPS", 310, 44, 16, GRAY)
+        self.draw_top_bar(screen, guard_on)
         self.draw_video(screen, frame, people)
-        if now - self.message_time < 3:  # for example "Saved 2 in saved_profiles"
-            self.painter.draw_text(self.message, VIDEO_LEFT, 42, 17, ACCENT, font=BOLD_FONT)
-        else:
-            self.painter.draw_text(APP_NAME, VIDEO_LEFT, 44, 24, font=BOLD_FONT)
-        self.painter.draw_weather(785, 30, "ms")
+        cards = self.make_cards(people, movement, sound_score, trigger_percent)
         for index, (title, value, is_active) in enumerate(cards):
-            self.draw_card(screen, 20 + index * 385, title, value, is_active)
+            card_left = 20 + index * 385
+            self.draw_card(screen, card_left, title, value, is_active)
         self.draw_movement_sign(screen, movement)
         self.profile_panel.draw(screen, profiles, total_count)
         self.buttons.draw(screen)
@@ -45,10 +63,29 @@ class CameraScreen:
             self.buttons.draw_hint()
         self.painter.show(screen)
 
+    def draw_top_bar(self, screen, guard_on):
+        now = time.time()
+        frame_seconds = max(now - self.last_frame_time, 0.001)
+        speed = 1 / frame_seconds  # pictures per second
+        # mix the old and new number, so it does not jump around
+        self.frames_per_second = self.frames_per_second * 0.9 + speed * 0.1
+        self.last_frame_time = now
+        self.painter.draw_box(screen, VIDEO_LEFT - 8, 14, 290, 44, CARD)
+        self.painter.draw_text(f"{self.frames_per_second:.0f} FPS", 310, 44, 16, GRAY)
+        title = APP_NAME
+        if guard_on:
+            title = "Guard is watching"
+        if now - self.message_time < 3:  # a message stays for 3 seconds
+            self.painter.draw_text(self.message, VIDEO_LEFT, 42, 17, ACCENT, font=BOLD_FONT)
+        else:
+            self.painter.draw_text(title, VIDEO_LEFT, 44, 24, font=BOLD_FONT)
+        self.painter.draw_weather(785, 30, "ms")
+
     def draw_video(self, screen, frame, people):
         """Fit the camera picture without stretching it, then mark each person."""
         shrink = min(VIDEO_WIDTH / frame.shape[1], VIDEO_HEIGHT / frame.shape[0])
-        video_width, video_height = int(frame.shape[1] * shrink), int(frame.shape[0] * shrink)
+        video_width = int(frame.shape[1] * shrink)
+        video_height = int(frame.shape[0] * shrink)
         left = VIDEO_LEFT + (VIDEO_WIDTH - video_width) // 2
         top = VIDEO_TOP + (VIDEO_HEIGHT - video_height) // 2
         video = frame.copy()  # the AI is still reading the original
@@ -69,11 +106,15 @@ class CameraScreen:
 
     def draw_card(self, screen, left, title, value, is_active):
         top = SCREEN_HEIGHT - 60
-        color = ACCENT if is_active else WHITE
+        text_color = WHITE
+        dot_color = CARD_LIGHT
+        if is_active:
+            text_color = ACCENT
+            dot_color = ACCENT
         self.painter.draw_box(screen, left, top, 370, 52, CARD)
-        cv2.circle(screen, (left + 22, top + 26), 6, ACCENT if is_active else CARD_LIGHT, -1, cv2.LINE_AA)
+        cv2.circle(screen, (left + 22, top + 26), 6, dot_color, -1, cv2.LINE_AA)
         self.painter.draw_text(title, left + 42, top + 32, 14, GRAY)
-        self.painter.draw_text(value, left + 350, top + 34, 22, color, font=BOLD_FONT, anchor="rs")
+        self.painter.draw_text(value, left + 350, top + 34, 22, text_color, font=BOLD_FONT, anchor="rs")
 
     def draw_movement_sign(self, screen, movement):
         sign_middle = SIGN_LEFT + SIGN_WIDTH // 2
